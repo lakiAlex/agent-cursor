@@ -554,7 +554,7 @@ function runMcp() {
         return reply({
           protocolVersion: (params && params.protocolVersion) || '2025-06-18',
           capabilities: { tools: {} },
-          serverInfo: { name: 'agent-cursor', version: '1.0.0' },
+          serverInfo: { name: 'agent-cursor', version: '1.0.1' },
           instructions:
             'Controls the user\'s Chrome through the Agent Cursor extension. Usual loop: snapshot -> click/type by ref -> snapshot again. Use screenshot when layout matters.'
         });
