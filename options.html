@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Cursor settings</title>
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="docs.css">
+<style>
+  .topbar {
+    position: sticky; top: 0; z-index: 10;
+    background: color-mix(in srgb, var(--bg) 80%, transparent);
+    backdrop-filter: saturate(180%) blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  header { height: 56px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; }
+  .tabs { display: flex; gap: 4px; padding: 0 16px; height: 46px; align-items: stretch; }
+  .tabs a {
+    position: relative; display: flex; align-items: center; padding: 0 10px;
+    color: var(--muted); text-decoration: none; font-size: 14px; border-radius: 6px;
+  }
+  .tabs a span { padding: 6px 4px; border-radius: 6px; transition: background .15s, color .15s; }
+  .tabs a:hover span { color: var(--fg); background: var(--hover); }
+  .tabs a.active { color: var(--fg); }
+  .tabs a.active::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--fg); border-radius: 2px; }
+  [data-panel][hidden] { display: none !important; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -0.01em; }
+  .brand .slash { color: var(--muted-2); font-weight: 400; }
+  .brand .page { color: var(--muted); font-weight: 400; }
+  .head-right { display: flex; align-items: center; gap: 12px; }
+  .saved { font-size: 13px; color: var(--muted); opacity: 0; transition: opacity .2s; }
+  .saved.show { opacity: 1; }
+
+  .hero { max-width: 1120px; margin: 0 auto; padding: 40px 24px 24px; }
+  .hero h1 { font-size: 32px; font-weight: 600; letter-spacing: -0.04em; margin: 0 0 6px; }
+  .hero p { margin: 0; color: var(--muted); }
+
+  main {
+    max-width: 1120px; margin: 0 auto; padding: 8px 24px 64px;
+    display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 24px; align-items: start;
+  }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } .sticky { position: static !important; } }
+  .stack { display: flex; flex-direction: column; gap: 24px; }
+  .sticky { position: sticky; top: 126px; }
+
+  .card-head { padding: 20px 24px 4px; }
+  .card-head h2 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 4px; }
+  .card-head p { margin: 0; color: var(--muted); font-size: 13px; }
+  .rows { padding: 8px 24px 12px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+  .row:last-child { border-bottom: 0; }
+  .row .text { min-width: 0; }
+  .row .title { font-size: 14px; font-weight: 500; }
+  .row .desc { font-size: 13px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
+  .card-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 24px; border-top: 1px solid var(--border); background: var(--bg-2);
+    border-radius: 0 0 var(--radius) var(--radius); color: var(--muted); font-size: 13px;
+  }
+
+  .range-wrap { display: flex; align-items: center; gap: 12px; }
+  .range-wrap output { font: 12px/1 var(--mono); color: var(--muted); min-width: 36px; text-align: right; }
+
+  #preview {
+    position: relative; height: 320px; overflow: hidden; cursor: crosshair;
+    border-bottom: 1px solid var(--border);
+    --pdot: #2e2e2e;
+    background-color: #0a0a0a;
+    background-image: radial-gradient(var(--pdot) 1px, transparent 1px);
+    background-size: 16px 16px;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  #preview.alt { background-color: #fafafa; --pdot: #d4d4d4; }
+  #preview .preview-hint { color: #8f8f8f; }
+  #preview .badge { background: #111; border-color: #2e2e2e; color: #a1a1a1; }
+  #preview.alt .badge { background: #fff; border-color: #e5e5e5; color: #666; }
+  .preview-hint { position: absolute; left: 12px; bottom: 10px; font: 12px var(--mono); color: var(--muted); pointer-events: none; }
+  .preview-tag { position: absolute; left: 12px; top: 12px; }
+  #pcursor { position: absolute; left: 0; top: 0; pointer-events: none; }
+  #pcursor svg { display: block; transition: transform .09s ease; }
+  #pcursor.shadow svg { filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35)) drop-shadow(0 3px 8px rgba(0,0,0,.18)); }
+  #pcursor.press svg { transform: scale(.82); }
+  #plabel { position: absolute; white-space: nowrap; color: #fff; padding: 4px 9px; border-radius: 999px; font: 600 12px/1.2 var(--sans); box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+  #plabel:empty { display: none; }
+  .ripple { position: absolute; border-radius: 50%; pointer-events: none; box-sizing: border-box; animation: ripple .5s ease-out forwards; }
+  @keyframes ripple { from { transform: translate(-50%,-50%) scale(.15); opacity: .9; } to { transform: translate(-50%,-50%) scale(1); opacity: 0; } }
+  .preview-actions { display: flex; gap: 8px; padding: 16px 24px; flex-wrap: wrap; border-radius: 0 0 var(--radius) var(--radius); }
+
+  .seg-style button { display: inline-flex; align-items: center; gap: 8px; }
+  .seg-style svg { width: 12px; height: 14px; }
+
+  .danger-zone .row .title { color: var(--fg); }
+</style>
+</head>
+<body>
+  <div class="topbar">
+  <header>
+    <div class="brand">
+      <img src="icons/icon.svg" width="24" height="24" alt="">
+      <span>Agent Cursor</span><span class="slash">/</span><span class="page" id="crumb">Settings</span>
+    </div>
+    <div class="head-right">
+      <span class="saved" id="saved">Saved</span>
+      <span class="status" id="status" data-state="checking"><span class="dot"></span><span id="statusText">Checking</span></span>
+    </div>
+  </header>
+  <nav class="tabs">
+    <a href="#settings" data-tab="settings" class="active"><span>Settings</span></a>
+    <a href="#docs" data-tab="docs"><span>Setup guide</span></a>
+  </nav>
+  </div>
+
+  <div data-panel="settings">
+  <div class="hero">
+    <h1>Settings</h1>
+    <p>How the cursor looks and behaves when an AI agent uses this browser. Changes apply right away.</p>
+  </div>
+
+  <main>
+    <div class="stack">
+      <section class="card">
+        <div class="card-head"><h2>Appearance</h2><p>Shape, size and colors of the cursor.</p></div>
+        <div class="rows">
+          <div class="row">
+            <div class="text"><div class="title">Style</div></div>
+            <div class="segmented seg-style" id="style" data-value=""></div>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Size</div></div>
+            <div class="range-wrap"><input type="range" id="size" min="0.8" max="4" step="0.1"><output id="sizeVal"></output></div>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Fill</div></div>
+            <div class="color" data-for="fill"><input type="color" id="fill"><input type="text" class="hex" maxlength="7" spellcheck="false"></div>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Outline</div></div>
+            <div class="color" data-for="stroke"><input type="color" id="stroke"><input type="text" class="hex" maxlength="7" spellcheck="false"></div>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Shadow</div><div class="desc">Soft drop shadow under the cursor.</div></div>
+            <label class="switch"><input type="checkbox" id="shadow"><span></span></label>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Motion</h2><p>Movement, clicks and visibility.</p></div>
+        <div class="rows">
+          <div class="row">
+            <div class="text"><div class="title">Speed</div><div class="desc">How fast the cursor travels between targets.</div></div>
+            <div class="range-wrap"><input type="range" id="speed" min="0.3" max="3" step="0.1"><output id="speedVal"></output></div>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Click ripple</div><div class="desc">Ring that expands where the agent clicks.</div></div>
+            <label class="switch"><input type="checkbox" id="clickEffect"><span></span></label>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Ripple color</div></div>
+            <div class="color" data-for="clickColor"><input type="color" id="clickColor"><input type="text" class="hex" maxlength="7" spellcheck="false"></div>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Hide when idle</div><div class="desc">Seconds without activity before the cursor fades out. 0 keeps it visible.</div></div>
+            <div class="suffix-input"><input type="number" id="hideAfter" min="0" max="3600"><span>sec</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Label</h2><p>Optional name tag that follows the cursor.</p></div>
+        <div class="rows">
+          <div class="row">
+            <div class="text"><div class="title">Text</div><div class="desc">Leave empty for no label.</div></div>
+            <input type="text" id="label" maxlength="30" placeholder="Type a label" class="input" style="width: 180px">
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Color</div></div>
+            <div class="color" data-for="labelColor"><input type="color" id="labelColor"><input type="text" class="hex" maxlength="7" spellcheck="false"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Behaviour</h2><p>Input handling and the connection to the local bridge.</p></div>
+        <div class="rows">
+          <div class="row">
+            <div class="text"><div class="title">Input mode</div><div class="desc">Trusted sends real mouse and keyboard input. Chrome then shows its "started debugging this browser" bar.</div></div>
+            <div class="segmented" id="inputMode" data-value="">
+              <button type="button" data-v="synthetic">Synthetic</button>
+              <button type="button" data-v="trusted">Trusted</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Typing delay</div><div class="desc">Pause between typed characters.</div></div>
+            <div class="suffix-input"><input type="number" id="typingDelay" min="0" max="500"><span>ms</span></div>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Bridge port</div><div class="desc">Must match AGENT_CURSOR_PORT of the bridge.</div></div>
+            <input type="number" id="port" min="1024" max="65535" class="input mono" style="width: 100px">
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Enabled</div><div class="desc">Turn off to disconnect the browser from all agents.</div></div>
+            <label class="switch"><input type="checkbox" id="enabled"><span></span></label>
+          </div>
+        </div>
+        <div class="card-foot">
+          <span>Restore every setting except port and enabled.</span>
+          <button class="btn" id="reset" type="button">Reset to defaults</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="sticky stack">
+      <section class="card">
+        <div id="preview">
+          <span class="badge preview-tag">Preview</span>
+          <span class="preview-hint">Click anywhere to move the cursor</span>
+          <div id="pcursor"><div id="pshape"></div><div id="plabel"></div></div>
+        </div>
+        <div class="preview-actions">
+          <button class="btn" id="bg" type="button">Toggle background</button>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Connections</h2><p>AI tools using this browser right now.</p></div>
+        <div class="rows"><div class="agents" id="agents"></div></div>
+        <div class="card-foot"><span class="mono" id="bridgeAddr">127.0.0.1</span><span id="bridgeState"></span></div>
+      </section>
+    </div>
+  </main>
+  </div>
+
+  <div data-panel="docs" hidden>
+  <div class="hero">
+    <h1>Setup guide</h1>
+    <p>How to connect an AI agent to this browser, step by step.</p>
+  </div>
+
+  <div class="docs">
+    <aside class="toc">
+      <div class="toc-title">On this page</div>
+      <a href="#d-how">How it works</a>
+      <a href="#d-req">Requirements</a>
+      <a href="#d-ext">1. Install the extension</a>
+      <a href="#d-paths">2. Your paths</a>
+      <a href="#d-connect">3. Connect your agent</a>
+      <a href="#d-verify">4. Check the connection</a>
+      <a href="#d-use">Using it</a>
+      <a href="#d-tools">Tools</a>
+      <a href="#d-modes">Input modes</a>
+      <a href="#d-trouble">Troubleshooting</a>
+    </aside>
+
+    <article class="doc">
+      <section id="d-how">
+        <h2>How it works</h2>
+        <p>Three parts work together:</p>
+        <div class="flow">
+          <div class="flow-box"><strong>AI agent</strong><span>Claude Code, Codex, Antigravity, ...</span></div>
+          <div class="flow-arrow">MCP over stdio</div>
+          <div class="flow-box"><strong>Bridge</strong><span>bridge/server.js</span></div>
+          <div class="flow-arrow">WebSocket 127.0.0.1</div>
+          <div class="flow-box"><strong>This extension</strong><span>moves the cursor, clicks, types</span></div>
+        </div>
+        <ul>
+          <li>The <strong>agent</strong> starts the bridge as an MCP server. You do not run the bridge yourself.</li>
+          <li>The first bridge that starts opens port <code class="tpl">{{PORT}}</code> on 127.0.0.1. Bridges started by other agents connect through it, so several agents can share one browser.</li>
+          <li>The <strong>extension</strong> connects to that port and runs the actions on the page. The only thing you see is the cursor.</li>
+          <li>The port only accepts the extension and local processes. Web pages cannot connect to it.</li>
+        </ul>
+      </section>
+
+      <section id="d-req">
+        <h2>Requirements</h2>
+        <ul>
+          <li>Chrome (or another Chromium browser) with this extension loaded.</li>
+          <li>Node.js 22 or newer. Check with <code>node --version</code>.</li>
+          <li>An AI tool that supports MCP servers. Tools without MCP can use the command line bridge, see <a href="#d-cli">Other tools</a>.</li>
+        </ul>
+      </section>
+
+      <section id="d-ext">
+        <h2><span class="step">1</span>Install the extension</h2>
+        <ol>
+          <li>Open <code>chrome://extensions</code>.</li>
+          <li>Turn on <strong>Developer mode</strong> in the top right corner.</li>
+          <li>Click <strong>Load unpacked</strong> and select the <code>agent-cursor</code> folder.</li>
+          <li>Pin the extension from the puzzle icon so you can see its status.</li>
+        </ol>
+        <div class="note">Until an agent starts, <code>chrome://extensions</code> lists errors like <code>ERR_CONNECTION_REFUSED</code>. The extension keeps trying to reach the bridge, and the bridge only runs while an agent uses it. They go away from the list with <strong>Clear all</strong> and do not affect anything.</div>
+      </section>
+
+      <section id="d-paths">
+        <h2><span class="step">2</span>Your paths</h2>
+        <p>The config examples below use these paths. Change them if your setup is different and every example updates.</p>
+        <div class="fields">
+          <label>
+            <span>Path to server.js</span>
+            <input class="input mono" id="docServer" spellcheck="false">
+          </label>
+          <label>
+            <span>Path to node</span>
+            <input class="input mono" id="docNode" spellcheck="false">
+          </label>
+        </div>
+        <p class="muted">Get the node path with <code>which node</code> in a terminal. Desktop apps (Antigravity, Cursor, Claude Desktop, VS Code) do not load your shell PATH, so with nvm, fnm or asdf they need the full path. Terminal tools can use plain <code>node</code>.</p>
+      </section>
+
+      <section id="d-connect">
+        <h2><span class="step">3</span>Connect your agent</h2>
+        <p>Pick your tool. Each one only needs to know the command that starts the bridge.</p>
+
+        <div class="tool-tabs" role="tablist">
+          <button data-tool="claude" class="active">Claude Code</button>
+          <button data-tool="codex">Codex</button>
+          <button data-tool="gemini">Gemini CLI</button>
+          <button data-tool="antigravity">Antigravity</button>
+          <button data-tool="cursor">Cursor</button>
+          <button data-tool="vscode">VS Code</button>
+          <button data-tool="desktop">Claude Desktop</button>
+          <button data-tool="other" id="d-cli">Other tools</button>
+        </div>
+
+        <div class="tool" data-tool="claude">
+          <p>Run once in a terminal. <code>--scope user</code> makes it available in every project.</p>
+          <div class="code"><div class="code-head"><span>Terminal</span><button class="copy">Copy</button></div><pre class="tpl">claude mcp add --scope user agent-cursor -- {{NODE}} {{SERVER}}</pre></div>
+          <p>Check it with <code>claude mcp get agent-cursor</code>. It shows <strong>Connected</strong>. Start a new Claude Code session afterwards. Sessions that were already open do not load new servers.</p>
+          <p>Remove it with <code>claude mcp remove agent-cursor -s user</code>.</p>
+        </div>
+
+        <div class="tool" data-tool="codex" hidden>
+          <p>Add this to <code>~/.codex/config.toml</code>, then restart Codex.</p>
+          <div class="code"><div class="code-head"><span>~/.codex/config.toml</span><button class="copy">Copy</button></div><pre class="tpl">[mcp_servers.agent-cursor]
+command = "{{NODE}}"
+args = ["{{SERVER}}"]</pre></div>
+        </div>
+
+        <div class="tool" data-tool="gemini" hidden>
+          <p>Add the server to <code>~/.gemini/settings.json</code>. If the file already has <code>mcpServers</code>, add only the <code>agent-cursor</code> entry inside it.</p>
+          <div class="code"><div class="code-head"><span>~/.gemini/settings.json</span><button class="copy">Copy</button></div><pre class="tpl">{
+  "mcpServers": {
+    "agent-cursor": {
+      "command": "{{NODE}}",
+      "args": ["{{SERVER}}"]
+    }
+  }
+}</pre></div>
+          <p>Restart Gemini CLI and run <code>/mcp</code> to see the tools.</p>
+        </div>
+
+        <div class="tool" data-tool="antigravity" hidden>
+          <p>Antigravity reads its MCP servers from <code>~/.gemini/config/mcp_config.json</code>. Older versions used <code>~/.gemini/antigravity/mcp_config.json</code>.</p>
+          <div class="code"><div class="code-head"><span>~/.gemini/config/mcp_config.json</span><button class="copy">Copy</button></div><pre class="tpl">{
+  "mcpServers": {
+    "agent-cursor": {
+      "command": "{{NODE}}",
+      "args": ["{{SERVER}}"]
+    }
+  }
+}</pre></div>
+          <p>Quit Antigravity with Cmd+Q and open it again. To check, ask the agent to list its MCP tools. It should name tools like <code>snapshot</code> and <code>click</code>.</p>
+          <p>Use the full node path here. Antigravity is a desktop app and does not see the node from your shell.</p>
+        </div>
+
+        <div class="tool" data-tool="cursor" hidden>
+          <p>Add the server to <code>~/.cursor/mcp.json</code> for all projects, or <code>.cursor/mcp.json</code> in one project.</p>
+          <div class="code"><div class="code-head"><span>~/.cursor/mcp.json</span><button class="copy">Copy</button></div><pre class="tpl">{
+  "mcpServers": {
+    "agent-cursor": {
+      "command": "{{NODE}}",
+      "args": ["{{SERVER}}"]
+    }
+  }
+}</pre></div>
+          <p>Then open Cursor Settings, MCP, and check that agent-cursor is enabled.</p>
+        </div>
+
+        <div class="tool" data-tool="vscode" hidden>
+          <p>For GitHub Copilot agent mode, add <code>.vscode/mcp.json</code> to the workspace. VS Code uses <code>servers</code> instead of <code>mcpServers</code>.</p>
+          <div class="code"><div class="code-head"><span>.vscode/mcp.json</span><button class="copy">Copy</button></div><pre class="tpl">{
+  "servers": {
+    "agent-cursor": {
+      "type": "stdio",
+      "command": "{{NODE}}",
+      "args": ["{{SERVER}}"]
+    }
+  }
+}</pre></div>
+          <p>Click <strong>Start</strong> above the server entry in the file, then pick the tools in the Copilot chat tools menu.</p>
+        </div>
+
+        <div class="tool" data-tool="desktop" hidden>
+          <p>Add the server to the Claude Desktop config and restart the app.</p>
+          <div class="code"><div class="code-head"><span>~/Library/Application Support/Claude/claude_desktop_config.json</span><button class="copy">Copy</button></div><pre class="tpl">{
+  "mcpServers": {
+    "agent-cursor": {
+      "command": "{{NODE}}",
+      "args": ["{{SERVER}}"]
+    }
+  }
+}</pre></div>
+        </div>
+
+        <div class="tool" data-tool="other" hidden>
+          <h3>Any MCP client</h3>
+          <p>Most clients accept this shape. The server speaks MCP over stdio and needs no arguments or environment variables.</p>
+          <div class="code"><div class="code-head"><span>Generic MCP config</span><button class="copy">Copy</button></div><pre class="tpl">{
+  "agent-cursor": {
+    "command": "{{NODE}}",
+    "args": ["{{SERVER}}"]
+  }
+}</pre></div>
+          <h3>Without MCP</h3>
+          <p>Any agent that can run shell commands can use the bridge directly. Each call prints the result. Screenshots are saved to a temp file and the path is printed.</p>
+          <div class="code"><div class="code-head"><span>Terminal</span><button class="copy">Copy</button></div><pre class="tpl">{{NODE}} {{SERVER}} tools
+{{NODE}} {{SERVER}} call snapshot
+{{NODE}} {{SERVER}} call click '{"ref":"e4"}'
+{{NODE}} {{SERVER}} call type '{"ref":"e1","text":"hello","submit":true}'
+{{NODE}} {{SERVER}} call screenshot</pre></div>
+          <p>Shown in Connections as "Command line".</p>
+        </div>
+      </section>
+
+      <section id="d-verify">
+        <h2><span class="step">4</span>Check the connection</h2>
+        <ol>
+          <li>Start the agent and ask it something that uses the browser, for example <em>"use agent-cursor to check the browser status"</em>.</li>
+          <li>The status at the top of this page changes to <strong>1 agent connected</strong>, and the agent appears under <a href="#settings">Settings, Connections</a> with its name, version and last action.</li>
+          <li>The extension popup in the toolbar shows the same list.</li>
+        </ol>
+        <table class="states">
+          <tr><td><span class="status" data-state="waiting"><span class="dot"></span>Waiting for agent</span></td><td>No bridge is running. Start an agent.</td></tr>
+          <tr><td><span class="status" data-state="connected"><span class="dot"></span>Bridge connected</span></td><td>The bridge runs but no agent has registered. Usually an old bridge process, restart the agent.</td></tr>
+          <tr><td><span class="status" data-state="connected"><span class="dot"></span>1 agent connected</span></td><td>Ready.</td></tr>
+          <tr><td><span class="status" data-state="disabled"><span class="dot"></span>Disabled</span></td><td>Turned off in the popup or under Behaviour.</td></tr>
+        </table>
+      </section>
+
+      <section id="d-use">
+        <h2>Using it</h2>
+        <p>Talk to the agent normally. It decides which tools to call. Examples:</p>
+        <ul>
+          <li><em>"Open example.com and click the first link."</em></li>
+          <li><em>"Fill in the contact form on this page with test data, do not submit."</em></li>
+          <li><em>"Take a screenshot and tell me what looks broken."</em></li>
+        </ul>
+        <p>The agent works in the <strong>agent tab</strong>: the tab that was active when it started, or the last one it opened or switched to. You can keep using other tabs.</p>
+        <p>The usual loop is <code>snapshot</code> to list the elements with refs like <code>[e4] button "Send"</code>, then <code>click</code> or <code>type</code> with that ref, then a new snapshot.</p>
+      </section>
+
+      <section id="d-tools">
+        <h2>Tools</h2>
+        <table class="tools">
+          <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>status</code></td><td>Connection and current agent tab.</td></tr>
+            <tr><td><code>tabs_list</code></td><td>All open tabs, the agent tab marked.</td></tr>
+            <tr><td><code>tab_open</code> / <code>tab_switch</code> / <code>tab_close</code></td><td>Open, select or close tabs.</td></tr>
+            <tr><td><code>navigate</code></td><td>Go to a URL, or back, forward, reload.</td></tr>
+            <tr><td><code>snapshot</code></td><td>Interactive elements and headings, with refs.</td></tr>
+            <tr><td><code>screenshot</code></td><td>Image of the visible page, without the cursor.</td></tr>
+            <tr><td><code>get_text</code></td><td>Text of the page or one element.</td></tr>
+            <tr><td><code>click</code> / <code>hover</code></td><td>By ref, CSS selector, visible text or x/y.</td></tr>
+            <tr><td><code>type</code></td><td>Click a field and type. Options: clear, submit.</td></tr>
+            <tr><td><code>press</code></td><td>Keys and combos: Enter, Tab, Escape, Meta+a.</td></tr>
+            <tr><td><code>scroll</code></td><td>By pixels, or an element into view.</td></tr>
+            <tr><td><code>select_option</code></td><td>Pick an option in a native select.</td></tr>
+            <tr><td><code>wait_for</code></td><td>Wait for text or a selector to appear or go away.</td></tr>
+            <tr><td><code>evaluate</code></td><td>Run JavaScript in the page.</td></tr>
+            <tr><td><code>move_cursor</code></td><td>Only move the visible cursor.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="d-modes">
+        <h2>Input modes</h2>
+        <p><strong>Synthetic</strong> (default). Events are dispatched inside the page. Chrome shows nothing. Works on most sites. Some sites ignore input that is not from a real user, and native select dropdowns cannot be opened by clicking (use <code>select_option</code>).</p>
+        <p><strong>Trusted</strong>. Real mouse and keyboard input through the Chrome debugger API. Works everywhere, but Chrome shows a "started debugging this browser" bar while it is active. Start Chrome with <code>--silent-debugger-extension-api</code> to hide that bar.</p>
+        <p>Switch under <a href="#settings">Settings, Behaviour</a>.</p>
+      </section>
+
+      <section id="d-trouble">
+        <h2>Troubleshooting</h2>
+        <dl class="faq">
+          <dt>"Manifest file is missing or unreadable"</dt>
+          <dd>The wrong folder was selected. Select the <code>agent-cursor</code> folder itself, the one that contains <code>manifest.json</code>, not the <code>bridge</code> folder or a parent folder.</dd>
+          <dt>The agent does not list the agent-cursor tools</dt>
+          <dd>Restart the agent after changing its config. For desktop apps, use the full node path from step 2. Check that the config file is valid JSON (or TOML for Codex).</dd>
+          <dt>"Chrome extension is not connected"</dt>
+          <dd>Chrome is closed, the extension is disabled, or it is turned off in the popup. Open Chrome and check the popup.</dd>
+          <dt>"Bridge connected" but no agents listed</dt>
+          <dd>The bridge holding the port was started before an update and runs old code. Quit and reopen every agent that uses agent-cursor.</dd>
+          <dt>"Cannot control this page"</dt>
+          <dd>Chrome does not allow extensions on <code>chrome://</code> pages, the Chrome Web Store and some built-in pages. Navigate to a normal website.</dd>
+          <dt>A click does nothing on a site</dt>
+          <dd>The site probably ignores synthetic events. Switch the input mode to Trusted.</dd>
+          <dt>Port <code class="tpl">{{PORT}}</code> is used by something else</dt>
+          <dd>Pick another port under Behaviour, and start the bridge with the same port in the <code>AGENT_CURSOR_PORT</code> environment variable in your agent's MCP config.</dd>
+        </dl>
+      </section>
+    </article>
+  </div>
+  </div>
+
+  <script src="cursor-shapes.js"></script>
+  <script src="content.js"></script>
+  <script src="ui.js"></script>
+  <script src="options.js"></script>
+  <script src="docs.js"></script>
+</body>
+</html>
