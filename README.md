@@ -2,7 +2,7 @@
 
 Agent Cursor is a lightweight, open-source Chrome extension that lets any AI agent in your terminal use your browser. Claude Code, Codex, Gemini CLI, Antigravity, Cursor or any other MCP client can open pages, click, type and scroll, and all you see on the page is a cursor moving like a person's.
 
-![Agent Cursor in use: in the extension settings the cursor switches its style between macOS, modern pointer and dot, types a Claude label that then follows it, and opens the setup guide. Then on vercel.com it opens the Products menu, scrolls the page, opens Resources, goes to the docs and clicks MCP and AI SDK](docs/demo.gif)
+![Agent Cursor in use: in the extension settings the cursor switches its style between macOS, modern pointer and dot, types a Claude label that then follows it, and opens the setup guide. Then a user asks their AI agent in the terminal to set up a treats table in a dashboard, and the cursor creates the table with name and price columns and inserts an empty cardboard box for 49.99](docs/demo.gif)
 
 It has two parts: the extension, and a small bridge in Node.js with no dependencies. The agent starts the bridge as an MCP server, and the bridge talks to the extension over a WebSocket on 127.0.0.1.
 
