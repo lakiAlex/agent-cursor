@@ -1,6 +1,6 @@
 <h1><img src="docs/app-icon.png" width="44" height="44" align="absmiddle" alt=""> Agent Cursor</h1>
 
-Agent Cursor is a lightweight, open-source Chrome extension that lets any AI agent in your terminal use your browser. Claude Code, Codex, Gemini CLI, Antigravity, Cursor or any other MCP client can open pages, click, type and scroll, and all you see on the page is a cursor moving like a person's. No colored outline around the tab and no "is using your browser" banner.
+Agent Cursor is a lightweight, open-source Chrome extension that lets any AI agent in your terminal use your browser. Claude Code, Codex, Gemini CLI, Antigravity, Cursor or any other MCP client can open pages, click, type and scroll, and all you see on the page is a cursor moving like a person's.
 
 ![Agent Cursor in use: in the extension settings the cursor switches its style between macOS, modern pointer and dot, types a Claude label that then follows it, and opens the setup guide. Then on vercel.com it opens the Products menu, scrolls the page, opens Resources, goes to the docs and clicks MCP and AI SDK](docs/demo.gif)
 
@@ -9,7 +9,7 @@ It has two parts: the extension, and a small bridge in Node.js with no dependenc
 ## Why Agent Cursor
 
 - **Works with any agent.** It is a standard MCP server, so every tool that supports MCP can use it. Agents without MCP can call it from the shell.
-- **Only a cursor.** A macOS-style cursor glides to each target, clicks with a ripple and types. Nothing else changes on the page or in the browser.
+- **Only a cursor.** A macOS-style cursor glides to each target, clicks with a ripple and types. By default nothing else changes on the page or in the browser. An outline and banner can be turned on in Settings.
 - **Your own browser.** The agent works in the Chrome you already use, with your logins and extensions.
 - **Several agents at once.** Claude Code in one terminal and Antigravity in another can share the same browser, and the extension shows which ones are connected and what each did last.
 - **Free and open source.** MIT licensed, no account and no telemetry. Nothing leaves your machine.
@@ -24,6 +24,7 @@ It has two parts: the extension, and a small bridge in Node.js with no dependenc
 - An optional label that follows the cursor, for example the agent's name.
 - Fades out after a set time without activity, and is hidden in screenshots taken for the agent.
 - Stays above modal dialogs and popovers.
+- Optional activity indicator, off by default: a colored outline around the page and a banner at the top that says which agent is using the tab.
 
 **Actions**
 
@@ -48,7 +49,7 @@ It has two parts: the extension, and a small bridge in Node.js with no dependenc
    git clone https://github.com/lakiAlex/agent-cursor.git
    ```
 
-2. In Chrome open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select the `agent-cursor` folder.
+2. In your browser open the extensions page (`chrome://extensions`, or `edge://extensions`, `brave://extensions` and so on), turn on **Developer mode**, click **Load unpacked** and select the `agent-cursor` folder.
 
 3. Add the MCP server to your agent. It needs Node.js 22 or later. Replace `/path/to/agent-cursor` with where you cloned it.
 
@@ -107,6 +108,27 @@ node bridge/server.js call type '{"ref":"e1","text":"hello","submit":true}'
 node bridge/server.js call screenshot
 ```
 
+## Compatible browsers
+
+Agent Cursor works in browsers built on Chromium that can load unpacked extensions.
+
+| Browser | Status |
+| --- | --- |
+| Google Chrome | Tested |
+| Chromium | Tested |
+| Helium | Chromium based, should work |
+| Aside | Chromium based, should work |
+| Microsoft Edge | Chromium based, should work |
+| Brave | Chromium based, should work |
+| Arc | Chromium based, should work |
+| Dia | Chromium based, should work |
+| Opera | Chromium based, should work |
+| Vivaldi | Chromium based, should work |
+| Firefox | Not supported |
+| Safari | Not supported |
+
+The extensions page is `chrome://extensions` in most of them. Some have their own address, such as `edge://extensions`, `brave://extensions`, `opera://extensions` and `vivaldi://extensions`.
+
 ## Tools
 
 | Tool | What it does |
@@ -164,7 +186,7 @@ AI agent  --MCP over stdio-->  bridge/server.js  --WebSocket 127.0.0.1:47615--> 
 
 **Is it free?** Yes. It is free and open source under the MIT license.
 
-**Which browsers does it work in?** Chrome and other Chromium browsers that can load unpacked extensions, such as Edge, Brave and Arc.
+**Which browsers does it work in?** Browsers built on Chromium: Google Chrome, Microsoft Edge, Brave, Arc, Opera, Vivaldi, Dia, Helium, Aside and Chromium. Firefox and Safari are not supported. See [Compatible browsers](#compatible-browsers) for which ones are tested.
 
 **Can the agent use any page?** Any normal website. Chrome does not let extensions run on `chrome://` pages or the Chrome Web Store.
 
