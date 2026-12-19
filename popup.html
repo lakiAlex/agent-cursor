@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="ui.css">
+<style>
+  body { width: 280px; }
+  .head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: -0.01em; }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .row .title { font-weight: 500; }
+  .row .desc { color: var(--muted); font-size: 12px; }
+  .actions { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; }
+  .actions .btn { width: 100%; }
+  .hint { padding: 0 16px 14px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+  .hint:empty { display: none; }
+  .link { display: inline-block; margin-top: 4px; color: var(--muted); font-size: 11px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted-2); }
+  .link:hover { color: var(--fg); text-decoration-color: var(--fg); }
+  body { width: 320px; }
+  .agents-wrap { padding: 0 16px; border-bottom: 1px solid var(--border); }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div class="brand">
+      <img src="icons/icon.svg" width="20" height="20" alt="">
+      Agent Cursor
+    </div>
+    <span class="status" id="status" data-state="checking"><span class="dot"></span><span id="statusText">Checking</span></span>
+  </div>
+  <div class="agents-wrap"><div class="agents" id="agents"></div></div>
+  <div class="row">
+    <div><div class="title">Enabled</div><div class="desc">Allow agents to use this browser</div><a href="#" class="link" id="howto">How to connect</a></div>
+    <label class="switch"><input type="checkbox" id="enabled"><span></span></label>
+  </div>
+  <div class="actions">
+    <button class="btn btn-primary" id="demo">Show cursor on this tab</button>
+    <button class="btn" id="settings">Settings</button>
+  </div>
+  <div class="hint" id="hint"></div>
+  <script src="cursor-shapes.js"></script>
+  <script src="ui.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
