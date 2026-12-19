@@ -43,7 +43,7 @@ It has two parts: the extension, and a small bridge in Node.js with no dependenc
 
 ## Install
 
-1. Get the code:
+1. Download [agent-cursor.zip](https://github.com/lakiAlex/agent-cursor/releases/latest/download/agent-cursor.zip) from the [latest release](https://github.com/lakiAlex/agent-cursor/releases/latest) and unzip it, or clone the repository:
 
    ```sh
    git clone https://github.com/lakiAlex/agent-cursor.git
@@ -51,7 +51,7 @@ It has two parts: the extension, and a small bridge in Node.js with no dependenc
 
 2. In your browser open the extensions page (`chrome://extensions`, or `edge://extensions`, `brave://extensions` and so on), turn on **Developer mode**, click **Load unpacked** and select the `agent-cursor` folder.
 
-3. Add the MCP server to your agent. It needs Node.js 22 or later. Replace `/path/to/agent-cursor` with where you cloned it.
+3. Add the MCP server to your agent. It needs Node.js 22 or later. Replace `/path/to/agent-cursor` with where you unzipped or cloned it.
 
 **Claude Code**
 
