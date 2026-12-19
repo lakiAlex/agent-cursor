@@ -181,6 +181,20 @@
       </section>
 
       <section class="card">
+        <div class="card-head"><h2>Activity indicator</h2><p>Show more clearly when an agent is working in a tab.</p></div>
+        <div class="rows">
+          <div class="row">
+            <div class="text"><div class="title">Outline and banner</div><div class="desc">A colored outline around the page and a banner at the top that says which agent is using the tab. Hidden in screenshots.</div></div>
+            <label class="switch"><input type="checkbox" id="indicator"><span></span></label>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Color</div></div>
+            <div class="color" data-for="indicatorColor"><input type="color" id="indicatorColor"><input type="text" class="hex" maxlength="7" spellcheck="false"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
         <div class="card-head"><h2>Behaviour</h2><p>Input handling and the connection to the local bridge.</p></div>
         <div class="rows">
           <div class="row">
@@ -273,7 +287,7 @@
       <section id="d-req">
         <h2>Requirements</h2>
         <ul>
-          <li>Chrome (or another Chromium browser) with this extension loaded.</li>
+          <li>A Chromium browser with this extension loaded: Google Chrome, Chromium, Helium, Aside, Microsoft Edge, Brave, Arc, Dia, Opera or Vivaldi. Firefox and Safari are not supported.</li>
           <li>Node.js 22 or newer. Check with <code>node --version</code>.</li>
           <li>An AI tool that supports MCP servers. Tools without MCP can use the command line bridge, see <a href="#d-cli">Other tools</a>.</li>
         </ul>
