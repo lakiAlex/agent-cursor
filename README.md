@@ -1,0 +1,177 @@
+<h1><img src="docs/app-icon.png" width="44" height="44" align="absmiddle" alt=""> Agent Cursor</h1>
+
+Agent Cursor is a lightweight, open-source Chrome extension that lets any AI agent in your terminal use your browser. Claude Code, Codex, Gemini CLI, Antigravity, Cursor or any other MCP client can open pages, click, type and scroll, and all you see on the page is a cursor moving like a person's. No colored outline around the tab and no "is using your browser" banner.
+
+![Agent Cursor in use: in the extension settings the cursor switches its style between macOS, modern pointer and dot, types a Claude label that then follows it, and opens the setup guide. Then on vercel.com it opens the Products menu, scrolls the page, opens Resources, goes to the docs and clicks MCP and AI SDK](docs/demo.gif)
+
+It has two parts: the extension, and a small bridge in Node.js with no dependencies. The agent starts the bridge as an MCP server, and the bridge talks to the extension over a WebSocket on 127.0.0.1.
+
+## Why Agent Cursor
+
+- **Works with any agent.** It is a standard MCP server, so every tool that supports MCP can use it. Agents without MCP can call it from the shell.
+- **Only a cursor.** A macOS-style cursor glides to each target, clicks with a ripple and types. Nothing else changes on the page or in the browser.
+- **Your own browser.** The agent works in the Chrome you already use, with your logins and extensions.
+- **Several agents at once.** Claude Code in one terminal and Antigravity in another can share the same browser, and the extension shows which ones are connected and what each did last.
+- **Free and open source.** MIT licensed, no account and no telemetry. Nothing leaves your machine.
+
+## Features
+
+**Cursor**
+
+- macOS arrow, modern pointer or dot, with adjustable size, fill and outline color and shadow.
+- Moves along a slight curve with easing, at a speed you set.
+- Click ripple in a color you pick, and a press animation.
+- An optional label that follows the cursor, for example the agent's name.
+- Fades out after a set time without activity, and is hidden in screenshots taken for the agent.
+- Stays above modal dialogs and popovers.
+
+**Actions**
+
+- Snapshot of the page that lists the interactive elements with short refs (`[e4] button "Send"`), so the agent clicks by ref instead of guessing coordinates.
+- Click, double click, right click, hover, type, key presses and shortcuts, scroll, select options, wait for text or elements, and run JavaScript.
+- Elements can be targeted by ref, CSS selector, visible text or x/y. Text matches prefer elements on screen.
+- Screenshots scaled to CSS pixels, so the coordinates in the image are the coordinates to click.
+- Tabs: list, open, switch, close, and navigate with back, forward and reload.
+
+**Extension**
+
+- Popup with the connection status, the connected agents, an on/off switch and a link to the setup guide.
+- Settings page with a live preview of the cursor.
+- Setup guide with the config for each tool. Enter your paths once and every example fills in.
+- Light and dark mode, following the system.
+
+## Install
+
+1. Get the code:
+
+   ```sh
+   git clone https://github.com/lakiAlex/agent-cursor.git
+   ```
+
+2. In Chrome open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select the `agent-cursor` folder.
+
+3. Add the MCP server to your agent. It needs Node.js 22 or later. Replace `/path/to/agent-cursor` with where you cloned it.
+
+**Claude Code**
+
+```sh
+claude mcp add --scope user agent-cursor -- node /path/to/agent-cursor/bridge/server.js
+```
+
+**Codex** in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.agent-cursor]
+command = "node"
+args = ["/path/to/agent-cursor/bridge/server.js"]
+```
+
+**Gemini CLI** in `~/.gemini/settings.json`, **Antigravity** in `~/.gemini/config/mcp_config.json`, **Cursor** in `~/.cursor/mcp.json`, **Claude Desktop** in `~/Library/Application Support/Claude/claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "agent-cursor": {
+      "command": "node",
+      "args": ["/path/to/agent-cursor/bridge/server.js"]
+    }
+  }
+}
+```
+
+**VS Code** (Copilot agent mode) in `.vscode/mcp.json`:
+
+```json
+{
+  "servers": {
+    "agent-cursor": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/path/to/agent-cursor/bridge/server.js"]
+    }
+  }
+}
+```
+
+Desktop apps do not load your shell's PATH. If Node comes from nvm, fnm or asdf, use the full path from `which node` instead of `node`.
+
+Restart the agent after adding the server. The extension's setup guide (popup, How to connect) has the same steps in more detail.
+
+**Without MCP.** Any agent that can run shell commands can use the bridge directly:
+
+```sh
+node bridge/server.js tools
+node bridge/server.js call snapshot
+node bridge/server.js call click '{"ref":"e4"}'
+node bridge/server.js call type '{"ref":"e1","text":"hello","submit":true}'
+node bridge/server.js call screenshot
+```
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `status` | Connection and the current agent tab |
+| `tabs_list` | All open tabs, the agent tab marked |
+| `tab_open`, `tab_switch`, `tab_close` | Open, select or close tabs |
+| `navigate` | Go to a URL, or back, forward, reload |
+| `snapshot` | Interactive elements and headings, with refs |
+| `screenshot` | Image of the visible page, without the cursor |
+| `get_text` | Text of the page or of one element |
+| `click`, `hover` | By ref, CSS selector, visible text or x/y |
+| `type` | Click a field and type, with clear and submit options |
+| `press` | Keys and combos: Enter, Tab, Escape, Meta+a |
+| `scroll` | By pixels, or an element into view |
+| `select_option` | Pick an option in a native select |
+| `wait_for` | Wait for text or a selector to appear or go away |
+| `evaluate` | Run JavaScript in the page |
+| `move_cursor` | Only move the visible cursor |
+
+The agent acts on the agent tab: the tab that was active when it started, or the last one it opened or switched to.
+
+## Input modes
+
+- **Synthetic** (default). Events are dispatched inside the page, and Chrome shows nothing. Works on most sites. Some sites ignore input that is not from a real user, and native select dropdowns cannot be opened by a click (`select_option` handles them).
+- **Trusted.** Real mouse and keyboard input through the Chrome debugger API. Works everywhere, but Chrome shows its "started debugging this browser" bar. Starting Chrome with `--silent-debugger-extension-api` hides the bar.
+
+Switch in Settings, Behaviour.
+
+## How it works
+
+```
+AI agent  --MCP over stdio-->  bridge/server.js  --WebSocket 127.0.0.1:47615-->  extension
+```
+
+- The first bridge that starts opens the port. Bridges started by other agents connect through it, and when it exits another one takes over.
+- Each bridge reports the agent's name and version from the MCP handshake, which the extension lists under Connections.
+- The port accepts only the extension (a `chrome-extension://` origin) and local processes without an origin. Web pages cannot connect to it.
+- The port can be changed with the `AGENT_CURSOR_PORT` environment variable and the matching setting in the extension.
+
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| `bridge/server.js` | MCP server, the shared hub and the command line, in one file with no dependencies |
+| `background.js` | Connection to the bridge, tabs, screenshots and trusted input |
+| `content.js` | The cursor overlay and the page actions |
+| `cursor-shapes.js` | Cursor shapes and default settings |
+| `options.html`, `options.js`, `docs.js` | Settings page and setup guide |
+| `popup.html`, `popup.js` | Toolbar popup |
+| `ui.css`, `ui.js`, `docs.css` | Shared styles and the connection list |
+| `icons/` | Extension icon. `icon.svg` is the artwork. |
+
+## FAQ
+
+**Is it free?** Yes. It is free and open source under the MIT license.
+
+**Which browsers does it work in?** Chrome and other Chromium browsers that can load unpacked extensions, such as Edge, Brave and Arc.
+
+**Can the agent use any page?** Any normal website. Chrome does not let extensions run on `chrome://` pages or the Chrome Web Store.
+
+**Why does chrome://extensions list connection errors?** The extension keeps trying to reach the bridge, which only runs while an agent uses it. The errors stop once an agent starts and can be cleared with Clear all.
+
+**Does anything leave my machine?** No. The agent, the bridge and the extension talk over 127.0.0.1 only.
+
+## License
+
+Agent Cursor is released under the [MIT License](LICENSE).
