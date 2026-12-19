@@ -15,7 +15,9 @@
     labelColor: '#3b82f6',
     hideAfter: 10,
     typingDelay: 25,
-    inputMode: 'synthetic'
+    inputMode: 'synthetic',
+    indicator: false,
+    indicatorColor: '#3b82f6'
   };
 
   const SHAPES = {
@@ -57,5 +59,22 @@
     };
   }
 
-  g.AgentCursorShapes = { DEFAULTS, SHAPES, render, color };
+  const KNOWN_AGENTS = [
+    [/claude/i, 'Claude Code'],
+    [/antigravity/i, 'Antigravity'],
+    [/codex/i, 'Codex'],
+    [/gemini/i, 'Gemini CLI'],
+    [/cursor/i, 'Cursor'],
+    [/windsurf/i, 'Windsurf'],
+    [/vscode|visual studio code/i, 'VS Code'],
+    [/^cli$/i, 'Command line']
+  ];
+
+  function prettyName(raw) {
+    const name = String(raw || 'Unknown');
+    for (const [re, label] of KNOWN_AGENTS) if (re.test(name)) return label;
+    return name.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  g.AgentCursorShapes = { DEFAULTS, SHAPES, render, color, prettyName };
 })(globalThis);

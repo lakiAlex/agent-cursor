@@ -11,6 +11,10 @@
   let cursorEl = null;
   let labelEl = null;
   let fxLayer = null;
+  let allEl = null;
+  let frameEl = null;
+  let bannerEl = null;
+  let indicatorTimer = null;
   let pos = null;
   let hideTimer = null;
   let bendSide = 1;
@@ -47,6 +51,15 @@
     .label:empty { display: none; }
     .ripple { position: fixed; border-radius: 50%; pointer-events: none; box-sizing: border-box;
       animation: ripple .5s ease-out forwards; }
+    .frame { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s ease;
+      box-shadow: inset 0 0 0 3px var(--ic), inset 0 0 28px color-mix(in srgb, var(--ic) 40%, transparent); }
+    .banner { position: fixed; top: 12px; left: 50%; display: flex; align-items: center; gap: 8px;
+      padding: 7px 14px 7px 12px; border-radius: 999px; background: rgba(17,17,17,.92); color: #fff; white-space: nowrap;
+      font: 500 13px/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+      box-shadow: 0 4px 16px rgba(0,0,0,.25); opacity: 0; transform: translate(-50%, -8px); transition: opacity .3s ease, transform .3s ease; }
+    .banner .bdot { width: 8px; height: 8px; border-radius: 50%; background: var(--ic); flex: none; }
+    .frame.show { opacity: 1; }
+    .banner.show { opacity: 1; transform: translate(-50%, 0); }
     @keyframes ripple {
       from { transform: translate(-50%, -50%) scale(.15); opacity: .9; }
       to { transform: translate(-50%, -50%) scale(1); opacity: 0; }
@@ -63,7 +76,10 @@
         'overflow: visible !important; pointer-events: none !important; z-index: 2147483647 !important;'
     );
     const root = host.attachShadow({ mode: 'closed' });
-    root.innerHTML = `<style>${CSS}</style><div class="fx"></div><div class="cursor"><div class="shape"></div><div class="label"></div></div>`;
+    root.innerHTML = `<style>${CSS}</style><div class="all"><div class="frame"></div><div class="banner"><span class="bdot"></span><span class="btext"></span></div><div class="fx"></div><div class="cursor"><div class="shape"></div><div class="label"></div></div></div>`;
+    allEl = root.querySelector('.all');
+    frameEl = root.querySelector('.frame');
+    bannerEl = root.querySelector('.banner');
     fxLayer = root.querySelector('.fx');
     cursorEl = root.querySelector('.cursor');
     labelEl = root.querySelector('.label');
@@ -98,6 +114,8 @@
     labelEl.style.background = Shapes.color(settings.labelColor, '#3b82f6');
     labelEl.style.left = `${shape.width * 0.75}px`;
     labelEl.style.top = `${shape.height * 0.8}px`;
+    allEl.style.setProperty('--ic', Shapes.color(settings.indicatorColor, '#3b82f6'));
+    if (!settings.indicator) hideIndicator();
     if (pos) setPos(pos.x, pos.y);
   }
 
@@ -116,14 +134,32 @@
 
   function scheduleHide() {
     clearTimeout(hideTimer);
+    clearTimeout(indicatorTimer);
     const s = Number(settings.hideAfter) || 0;
     if (s > 0 && cursorEl) hideTimer = setTimeout(() => cursorEl.classList.remove('show'), s * 1000);
+    // The outline and banner go away with the cursor, or after 10 seconds when the cursor stays.
+    indicatorTimer = setTimeout(hideIndicator, (s > 0 ? s : 10) * 1000);
+  }
+
+  // Optional outline around the page and a banner naming the agent (Settings, Activity indicator).
+  function showIndicator(agent) {
+    if (!settings.indicator) return;
+    ensureHost();
+    clearTimeout(indicatorTimer);
+    bannerEl.querySelector('.btext').textContent = `${agent ? Shapes.prettyName(agent) : 'An AI agent'} is using this tab`;
+    frameEl.classList.add('show');
+    bannerEl.classList.add('show');
+  }
+
+  function hideIndicator() {
+    if (frameEl) frameEl.classList.remove('show');
+    if (bannerEl) bannerEl.classList.remove('show');
   }
 
   function setHidden(hidden) {
-    if (!cursorEl) return;
+    if (!allEl) return;
     cursorEl.classList.add('instant');
-    cursorEl.style.visibility = hidden ? 'hidden' : '';
+    allEl.style.visibility = hidden ? 'hidden' : '';
   }
 
   function animateTo(x, y, from) {
@@ -904,6 +940,7 @@
       sendResponse({ error: `Unknown command ${msg.cmd}` });
       return false;
     }
+    if (!['cursorHidden', 'ping', 'viewport'].includes(msg.cmd)) showIndicator(msg.params && msg.params.agent);
     Promise.resolve()
       .then(() => h(msg.params || {}))
       .then(

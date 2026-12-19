@@ -7,6 +7,7 @@ let retryTimer = null;
 let keepalive = null;
 let agentTabId = null;
 let agents = [];
+let currentAgent = null;
 const lastPos = new Map();
 const attached = new Set();
 
@@ -154,7 +155,7 @@ function navigated(e) {
 }
 
 async function sendTab(tabId, cmd, params = {}) {
-  const msg = { __agentCursor: true, cmd, params: { ...params, from: lastPos.get(tabId) } };
+  const msg = { __agentCursor: true, cmd, params: { ...params, from: lastPos.get(tabId), agent: currentAgent } };
   let res;
   const info = await chrome.tabs.get(tabId).catch(() => null);
   const ownPage = info && (info.url || info.pendingUrl || '').startsWith(chrome.runtime.getURL(''));
@@ -323,6 +324,7 @@ async function afterAction(tabId) {
 
 async function handle(method, p) {
   await ready;
+  currentAgent = p._agent || null;
   switch (method) {
     case 'status': {
       const tab = await getTab({}).catch(() => null);

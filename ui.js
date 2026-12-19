@@ -1,21 +1,6 @@
 // Shared helpers for the popup and options page: connection status and agent list.
 (function (g) {
-  const KNOWN = [
-    [/claude/i, 'Claude Code'],
-    [/antigravity/i, 'Antigravity'],
-    [/codex/i, 'Codex'],
-    [/gemini/i, 'Gemini CLI'],
-    [/cursor/i, 'Cursor'],
-    [/windsurf/i, 'Windsurf'],
-    [/vscode|visual studio code/i, 'VS Code'],
-    [/^cli$/i, 'Command line']
-  ];
-
-  function prettyName(raw) {
-    const name = String(raw || 'Unknown');
-    for (const [re, label] of KNOWN) if (re.test(name)) return label;
-    return name.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-  }
+  const prettyName = (raw) => AgentCursorShapes.prettyName(raw);
 
   function initials(label) {
     const words = label.split(/\s+/).filter(Boolean);

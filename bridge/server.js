@@ -419,7 +419,7 @@ class Hub {
         reject(new Error(`Timed out waiting for the browser (${method}).`));
       }, timeout);
       this.pending.set(id, { resolve, reject, timer });
-      this.extension.send({ id, method, params });
+      this.extension.send({ id, method, params: { ...params, _agent: agent ? agent.name : undefined } });
     });
   }
 }
