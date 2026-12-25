@@ -1,5 +1,5 @@
-// Saves the cursor path and clicks of a recording for Shotnix (a macOS screen recorder and video editor),
-// so its Auto Zoom works on the video as it does on its own recordings.
+// Saves the cursor path, clicks and screen changes of a recording for Shotnix (a macOS screen recorder and video editor),
+// so its Auto Zoom and Speed Up Idle Moments work on the video as they do on its own recordings.
 //
 // Shotnix finds the data by an ID kept in an extended attribute on the video file, which survives
 // renaming and moving. The format is VideoDemoRecordingMetadata in the Shotnix source.
@@ -44,14 +44,16 @@ function toMetadata(video, pointer) {
     renderCursor: false,
     pointPixelScale: pointer.scale,
     cursorSamples: samples,
-    clickEvents: clicks
+    clickEvents: clicks,
+    // Left out when the extension is an older version that does not send it.
+    ...(pointer.activity ? { screenActivity: pointer.activity.map(at).sort((a, b) => a - b) } : {})
   };
 }
 
 // Returns true when the data was saved. Does nothing if Shotnix has never been used on this Mac.
 function saveForShotnix(video, pointer) {
   if (process.platform !== 'darwin' || pointer.origin == null) return false;
-  if (!pointer.samples.length && !pointer.clicks.length) return false;
+  if (!pointer.samples.length && !pointer.clicks.length && !(pointer.activity || []).length) return false;
   const root = path.join(os.homedir(), 'Library', 'Application Support', 'Shotnix');
   if (!fs.existsSync(root)) return false;
   const id = crypto.randomUUID().toUpperCase();

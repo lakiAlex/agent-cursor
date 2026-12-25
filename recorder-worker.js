@@ -2,6 +2,8 @@
 // which writes the MP4 file.
 const MAX_DECODING = 12;
 const MAX_ENCODING = 30;
+const COMPARE_EVERY = 0.1; // seconds
+const COMPARE_WIDTH = 480;
 
 let ws = null;
 let encoder = null;
@@ -17,6 +19,9 @@ let chain = Promise.resolve();
 let fillTimer = null;
 let failed = false;
 let path = null;
+let small = null; // canvas with a reduced copy of the picture, for finding changes
+let lastPixels = null;
+let lastCompared = -Infinity;
 let icc = null; // JPEG segment with the Display P3 profile, for frames from a P3 screen
 
 const now = () => Date.now() / 1000;
@@ -143,6 +148,11 @@ function push(bmp, time) {
   if (t0 === null) {
     t0 = Math.max(time, now() - 0.2);
     ws.send(JSON.stringify({ type: 'origin', time: t0 }));
+    ws.send(JSON.stringify({ type: 'activity', times: [] }));
+  }
+  if (time - lastCompared >= COMPARE_EVERY) {
+    lastCompared = time;
+    if (changed(bmp)) ws.send(JSON.stringify({ type: 'activity', times: [time] }));
   }
   const exact = (time - t0) * fps;
   let index = Math.max(0, Math.round(exact));
@@ -152,6 +162,27 @@ function push(bmp, time) {
   if (held) held.close();
   held = bmp;
   if (index > last && encoder.encodeQueueSize < MAX_ENCODING) encode(index);
+}
+
+// Whether the page looks different than at the last comparison. The browser also sends frames that are
+// the same as before, so receiving one is not enough.
+function changed(bmp) {
+  if (!small) {
+    small = new OffscreenCanvas(COMPARE_WIDTH, Math.round((COMPARE_WIDTH * height) / width));
+    small.getContext('2d', { alpha: false }).imageSmoothingQuality = 'medium';
+  }
+  const ctx = small.getContext('2d');
+  ctx.drawImage(bmp, 0, 0, small.width, small.height);
+  const pixels = ctx.getImageData(0, 0, small.width, small.height).data;
+  const before = lastPixels;
+  lastPixels = pixels;
+  if (!before) return false;
+  let different = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const d = Math.abs(pixels[i] - before[i]) + Math.abs(pixels[i + 1] - before[i + 1]) + Math.abs(pixels[i + 2] - before[i + 2]);
+    if (d > 40 && ++different >= 3) return true;
+  }
+  return false;
 }
 
 // Repeats the current picture while the page does not change. If the encoder is behind, the gap is

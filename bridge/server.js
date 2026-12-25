@@ -338,7 +338,7 @@ class Recording {
   constructor(conn) {
     this.conn = conn;
     this.video = null;
-    this.pointer = { origin: null, scale: 1, samples: [], clicks: [] };
+    this.pointer = { origin: null, scale: 1, samples: [], clicks: [], activity: null };
     recordings.add(this);
     conn.on('message', (msg) => this.guard(() => this.message(msg)));
     conn.on('binary', (data) => this.guard(() => this.video && this.video.add(data.readUInt32BE(0), data[4] === 1, data.subarray(5))));
@@ -363,6 +363,8 @@ class Recording {
     } else if (msg.type === 'pointer') {
       this.pointer.samples.push(...msg.samples);
       this.pointer.clicks.push(...msg.clicks);
+    } else if (msg.type === 'activity') {
+      this.pointer.activity = [...(this.pointer.activity || []), ...msg.times];
     } else if (msg.type === 'config' && this.video) {
       this.video.avcC = Buffer.from(msg.avcC, 'base64');
     } else if (msg.type === 'end') {
@@ -381,9 +383,9 @@ class Recording {
     log(`recording saved: ${v.file}`);
     try {
       const { width, height, fps } = v;
-      if (saveForShotnix({ path: v.file, seconds, width, height, fps }, this.pointer)) log('clicks saved for Shotnix');
+      if (saveForShotnix({ path: v.file, seconds, width, height, fps }, this.pointer)) log('clicks and screen changes saved for Shotnix');
     } catch (e) {
-      log(`could not save the clicks for Shotnix: ${e.message}`);
+      log(`could not save the data for Shotnix: ${e.message}`);
     }
     return { path: v.file, seconds, bytes: fs.statSync(v.file).size };
   }
