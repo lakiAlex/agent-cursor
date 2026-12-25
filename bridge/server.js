@@ -693,7 +693,7 @@ function runMcp() {
         return reply({
           protocolVersion: (params && params.protocolVersion) || '2025-06-18',
           capabilities: { tools: {} },
-          serverInfo: { name: 'agent-cursor', version: '1.1.0' },
+          serverInfo: { name: 'agent-cursor', version: '1.1.1' },
           instructions: INSTRUCTIONS
         });
       }
