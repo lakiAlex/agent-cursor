@@ -77,6 +77,12 @@ body { font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
 .agent-meta { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agent-last { font: 12px var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
 .agent-last.active, .agent-meta.active { color: var(--fg); }
+.agent-remove {
+  flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent;
+  color: var(--muted); font: 16px/1 var(--sans); cursor: pointer;
+}
+.agent-remove:hover { background: var(--hover); color: var(--fg); }
+.agent-remove:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .agents-empty { padding: 14px 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 
 .btn {

@@ -158,7 +158,7 @@ async function refreshStatus() {
   const s = await chrome.runtime.sendMessage({ type: 'status' }).catch(() => null);
   if (!s) return;
   AgentCursorUI.applyStatus(s, $('status'), $('statusText'));
-  AgentCursorUI.renderAgents($('agents'), s);
+  AgentCursorUI.renderAgents($('agents'), s, false, refreshStatus);
   $('bridgeAddr').textContent = `127.0.0.1:${s.port}`;
   $('bridgeState').textContent = !s.enabled ? 'Off' : s.connected ? 'Bridge online' : 'Bridge offline';
 }

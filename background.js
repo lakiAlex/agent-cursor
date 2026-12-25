@@ -513,6 +513,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     });
     return false;
   }
+  if (msg && msg.type === 'agent_remove') {
+    send({ type: 'remove', id: msg.id });
+    agents = agents.filter((a) => a.id !== msg.id);
+    sendResponse({ ok: true });
+    return false;
+  }
   if (msg && msg.type === 'demo') {
     (async () => {
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });

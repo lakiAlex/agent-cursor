@@ -287,10 +287,13 @@ class Hub {
     this.waiters = [];
     this.seq = 0;
     this.agents = new Map();
+    // Pids of agents removed from the browser popup. Their calls are refused until they restart.
+    this.removed = new Set();
   }
 
   setClient(info) {
-    this.agents.set('local', { ...info, pid: process.pid, since: Date.now() });
+    if (this.removed.has(process.pid)) return;
+    this.agents.set('local', { ...info, id: String(process.pid), pid: process.pid, since: Date.now() });
     this.pushAgents();
   }
 
@@ -344,6 +347,7 @@ class Hub {
     log('browser extension connected');
     conn.on('message', (msg) => {
       if (msg.type === 'ping') return conn.send({ type: 'pong' });
+      if (msg.type === 'remove') return this.removeAgent(String(msg.id));
       const p = msg.id != null && this.pending.get(msg.id);
       if (!p) return;
       this.pending.delete(msg.id);
@@ -367,13 +371,26 @@ class Hub {
     w.forEach((fn) => fn());
   }
 
+  removeAgent(id) {
+    for (const [key, a] of this.agents) {
+      if (a.id !== id) continue;
+      this.removed.add(a.pid);
+      this.agents.delete(key);
+      log(`agent removed: ${a.name || 'unknown'} (pid ${a.pid})`);
+      if (key !== 'local') key.close();
+    }
+    this.pushAgents();
+  }
+
   attachAgent(conn) {
     conn.on('close', () => {
       if (this.agents.delete(conn)) this.pushAgents();
     });
     conn.on('message', (msg) => {
       if (msg.type === 'hello') {
-        this.agents.set(conn, { ...(msg.client || {}), pid: msg.pid, since: Date.now() });
+        conn.pid = msg.pid;
+        if (this.removed.has(msg.pid)) return;
+        this.agents.set(conn, { ...(msg.client || {}), id: String(msg.pid), pid: msg.pid, since: Date.now() });
         this.pushAgents();
         return;
       }
@@ -401,6 +418,10 @@ class Hub {
   }
 
   async call(method, params, agentKey = 'local', timeout = 90000) {
+    const pid = agentKey === 'local' ? process.pid : agentKey.pid;
+    if (pid != null && this.removed.has(pid)) {
+      throw new Error('This agent was disconnected from the Agent Cursor popup. Start a new session to use the browser again.');
+    }
     const agent = this.agents.get(agentKey);
     if (agent) {
       agent.lastActive = Date.now();

@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 async function refresh() {
   const s = await chrome.runtime.sendMessage({ type: 'status' });
   AgentCursorUI.applyStatus(s, $('status'), $('statusText'));
-  AgentCursorUI.renderAgents($('agents'), s, true);
+  AgentCursorUI.renderAgents($('agents'), s, true, refresh);
 }
 
 chrome.storage.sync.get(AgentCursorShapes.DEFAULTS).then((s) => {
