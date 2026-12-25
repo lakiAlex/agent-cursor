@@ -260,6 +260,7 @@
       <a href="#d-connect">3. Connect your agent</a>
       <a href="#d-verify">4. Check the connection</a>
       <a href="#d-use">Using it</a>
+      <a href="#d-record">Recording</a>
       <a href="#d-tools">Tools</a>
       <a href="#d-modes">Input modes</a>
       <a href="#d-trouble">Troubleshooting</a>
@@ -462,6 +463,18 @@ args = ["{{SERVER}}"]</pre></div>
         <p>The usual loop is <code>snapshot</code> to list the elements with refs like <code>[e4] button "Send"</code>, then <code>click</code> or <code>type</code> with that ref, then a new snapshot.</p>
       </section>
 
+      <section id="d-record">
+        <h2>Recording</h2>
+        <p>Ask the agent to record. It gets the recording steps from the bridge when it connects, so no extra explanation is needed. Examples:</p>
+        <ul>
+          <li><em>"Go to example.com, record, click through the menu and stop."</em></li>
+          <li><em>"Record a 10 second video of the checkout and call it checkout demo."</em></li>
+        </ul>
+        <p>The video is saved to the desktop as an MP4: 16:9, 60 fps, without sound. It shows the page with the agent cursor and clicks, without tabs, address bar and scrollbars. Everything on the page is in the video, including your account name on sites where you are signed in.</p>
+        <p>Chrome shows its "started debugging this browser" bar while recording. The bar is not in the video. Cancel on the bar stops the recording and saves it. A recording stops by itself after 30 minutes.</p>
+        <p>From the command line, keep the bridge running in one terminal with <code>server.js serve</code> and call <code>record_start</code> and <code>record_stop</code> from another. Without it the recording ends when the first call exits.</p>
+      </section>
+
       <section id="d-tools">
         <h2>Tools</h2>
         <table class="tools">
@@ -482,6 +495,7 @@ args = ["{{SERVER}}"]</pre></div>
             <tr><td><code>wait_for</code></td><td>Wait for text or a selector to appear or go away.</td></tr>
             <tr><td><code>evaluate</code></td><td>Run JavaScript in the page.</td></tr>
             <tr><td><code>move_cursor</code></td><td>Only move the visible cursor.</td></tr>
+            <tr><td><code>record_start</code> / <code>record_stop</code></td><td>Record the page, with the cursor, to an MP4 on the desktop. 16:9, 60 fps.</td></tr>
           </tbody>
         </table>
       </section>

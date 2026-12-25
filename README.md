@@ -32,11 +32,12 @@ It has two parts: the extension, and a small bridge in Node.js with no dependenc
 - Click, double click, right click, hover, type, key presses and shortcuts, scroll, select options, wait for text or elements, and run JavaScript.
 - Elements can be targeted by ref, CSS selector, visible text or x/y. Text matches prefer elements on screen.
 - Screenshots scaled to CSS pixels, so the coordinates in the image are the coordinates to click.
+- Video recording of the page, with the cursor and clicks, saved to the desktop as MP4.
 - Tabs: list, open, switch, close, and navigate with back, forward and reload.
 
 **Extension**
 
-- Popup with the connection status, the connected agents, an on/off switch and a link to the setup guide.
+- Popup with the connection status, the connected agents, an on/off switch and a link to the setup guide. Each agent has a button that disconnects it.
 - Settings page with a live preview of the cursor.
 - Setup guide with the config for each tool. Enter your paths once and every example fills in.
 - Light and dark mode, following the system.
@@ -148,8 +149,22 @@ The extensions page is `chrome://extensions` in most of them. Some have their ow
 | `wait_for` | Wait for text or a selector to appear or go away |
 | `evaluate` | Run JavaScript in the page |
 | `move_cursor` | Only move the visible cursor |
+| `record_start`, `record_stop` | Record the page to an MP4 on the desktop |
 
 The agent acts on the agent tab: the tab that was active when it started, or the last one it opened or switched to.
+
+## Recording
+
+Ask the agent to record what it does, for example "open example.com, record, click through the menu and stop". The bridge tells the agent how to record when it connects, so no extra explanation is needed. The video is saved to the desktop.
+
+- Only the page is recorded, with the agent cursor and clicks. Tabs, address bar and scrollbars are left out.
+- The page area is sized to 16:9, as large as the screen allows, and the window goes back to its earlier size afterwards.
+- H.264 MP4 at 60 fps, without sound, in the pixels of the screen. A 16-inch MacBook Pro gives about 3300x1870.
+- On a 2560x1440 screen without Retina the video is 2560x1440. The browser's bars take some of that height, so the bottom edge of the page is below the window while recording. It is in the video.
+- The recording follows the agent when it changes tab, and stops by itself after 30 minutes.
+- Chrome shows its "started debugging this browser" bar while recording. The bar is not in the video. Cancel on the bar stops the recording and saves it.
+- Everything on the page is in the video, including your account name on sites where you are signed in.
+- From the command line, keep `node bridge/server.js serve` running in one terminal and call `record_start` and `record_stop` from another. Without it the recording ends when the first call exits.
 
 ## Input modes
 
@@ -173,8 +188,10 @@ AI agent  --MCP over stdio-->  bridge/server.js  --WebSocket 127.0.0.1:47615--> 
 
 | Path | Contents |
 | --- | --- |
-| `bridge/server.js` | MCP server, the shared hub and the command line, in one file with no dependencies |
-| `background.js` | Connection to the bridge, tabs, screenshots and trusted input |
+| `bridge/server.js` | MCP server, the shared hub and the command line, with no dependencies |
+| `bridge/mp4.js` | Writes recordings to MP4 |
+| `background.js` | Connection to the bridge, tabs, screenshots, recording and trusted input |
+| `recorder.html`, `recorder.js`, `recorder-worker.js` | Encode recordings to video |
 | `content.js` | The cursor overlay and the page actions |
 | `cursor-shapes.js` | Cursor shapes and default settings |
 | `options.html`, `options.js`, `docs.js` | Settings page and setup guide |

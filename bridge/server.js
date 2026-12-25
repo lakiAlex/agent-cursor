@@ -16,6 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { EventEmitter } = require('events');
+const { Mp4Writer } = require('./mp4.js');
 
 const PORT = Number(process.env.AGENT_CURSOR_PORT || 47615);
 const HOST = '127.0.0.1';
@@ -158,11 +159,35 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, ...tabId }, required: ['x', 'y'] }
   },
   {
+    name: 'record_start',
+    description:
+      'Start a video recording of the page in the agent tab, including the agent cursor and clicks but not the browser window around it. The page area is sized to 16:9, as large as the screen allows, and recorded at 60 fps. Keep using the other tools while it records, then call record_stop. Open the page you want to show first. The recording follows the agent tab. It stops by itself after 30 minutes.',
+    inputSchema: {
+      type: 'object',
+      properties: { name: { type: 'string', description: 'File name without extension. Default: "Agent Cursor" with date and time.' }, ...tabId }
+    }
+  },
+  {
+    name: 'record_stop',
+    description: 'Stop the recording and save it as an MP4 on the desktop. Returns the file path. The window goes back to its earlier size.',
+    inputSchema: { type: 'object', properties: {} }
+  },
+  {
     name: 'status',
     description: 'Check the browser connection and the current agent tab.',
     inputSchema: { type: 'object', properties: {} }
   }
 ];
+
+// Sent to the agent when it connects.
+const INSTRUCTIONS = `Controls the user's Chrome through the Agent Cursor extension. Usual loop: snapshot -> click/type by ref -> snapshot again. Use screenshot when layout matters.
+
+Recording: when the user asks to record, film or make a video or demo of something in the browser, use record_start and record_stop. Do not use screenshots, ffmpeg or another screen recorder.
+1. Prepare before recording: open the start page, wait for it to load, close cookie banners, and take a snapshot to plan the steps. The time you spend thinking between calls is in the video as a still picture.
+2. Call record_start. Pass name if the user gave the video a name. It sizes the window by itself, do not resize it.
+3. Do the steps with click, hover, type, scroll and navigate. The cursor and clicks are in the video. Target by selector or visible text when you know it, so you need fewer snapshots. Use wait_for after a page change. To show something for some seconds, such as a playing video, wait that long before the next step.
+4. Call record_stop, also when a step failed, and give the user the file path.
+If the user gives a length, plan the steps to fit it. An action takes about 1 second. The video has no sound. It shows what is on the page, including the account name and notifications of signed-in sites, so mention that if it applies.`;
 
 // ---------- minimal WebSocket server side ----------
 
@@ -193,6 +218,7 @@ class WsConn extends EventEmitter {
     this.chunks = [];
     this.size = 0;
     this.frags = [];
+    this.binary = false;
     this.closed = false;
     socket.setNoDelay(true);
     socket.on('data', (d) => {
@@ -260,10 +286,16 @@ class WsConn extends EventEmitter {
         continue;
       }
       if (opcode === 10) continue;
+      if (opcode) this.binary = opcode === 2;
       this.frags.push(payload);
       if (fin) {
-        const text = Buffer.concat(this.frags).toString('utf8');
+        const data = Buffer.concat(this.frags);
         this.frags = [];
+        if (this.binary) {
+          this.emit('binary', data);
+          continue;
+        }
+        const text = data.toString('utf8');
         let msg;
         try {
           msg = JSON.parse(text);
@@ -277,6 +309,77 @@ class WsConn extends EventEmitter {
     this.size = buf.length;
   }
 }
+
+// ---------- recordings ----------
+
+const recordings = new Set();
+
+function recordingPath(name) {
+  const desktop = path.join(os.homedir(), 'Desktop');
+  const dir = fs.existsSync(desktop) ? desktop : os.homedir();
+  const d = new Date();
+  const two = (n) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} at ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}`;
+  const base =
+    String(name || '')
+      .replace(/\.mp4$/i, '')
+      .replace(/[\/\\:*?"<>|\x00-\x1f]+/g, ' ')
+      .replace(/^[.\s]+/, '')
+      .trim()
+      .slice(0, 100) || `Agent Cursor ${stamp}`;
+  let file = path.join(dir, `${base}.mp4`);
+  for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${base} ${i}.mp4`);
+  return file;
+}
+
+// Receives the encoded video from the extension. If the connection drops, what was recorded is still saved.
+class Recording {
+  constructor(conn) {
+    this.conn = conn;
+    this.video = null;
+    recordings.add(this);
+    conn.on('message', (msg) => this.guard(() => this.message(msg)));
+    conn.on('binary', (data) => this.guard(() => this.video && this.video.add(data.readUInt32BE(0), data[4] === 1, data.subarray(5))));
+    conn.on('close', () => this.guard(() => this.finish()));
+  }
+  guard(fn) {
+    try {
+      fn();
+    } catch (e) {
+      log(`recording failed: ${e.message}`);
+      this.conn.send({ type: 'error', message: `Could not write the recording: ${e.message}` });
+    }
+  }
+  message(msg) {
+    if (msg.type === 'start' && !this.video) {
+      const file = recordingPath(msg.name);
+      this.video = new Mp4Writer(file, { width: msg.width, height: msg.height, fps: msg.fps });
+      this.conn.send({ type: 'ready', path: file });
+    } else if (msg.type === 'config' && this.video) {
+      this.video.avcC = Buffer.from(msg.avcC, 'base64');
+    } else if (msg.type === 'end') {
+      const saved = this.finish(msg.frames);
+      if (saved) this.conn.send({ type: 'saved', ...saved });
+      else this.conn.send({ type: 'error', message: 'Nothing was recorded.' });
+    }
+  }
+  finish(frames) {
+    recordings.delete(this);
+    const v = this.video;
+    this.video = null;
+    if (!v) return null;
+    const seconds = v.finish(frames);
+    if (!seconds) return null;
+    log(`recording saved: ${v.file}`);
+    return { path: v.file, seconds, bytes: fs.statSync(v.file).size };
+  }
+}
+
+// The process that owns the hub can exit while another agent is recording.
+process.on('exit', () => {
+  for (const r of [...recordings]) r.guard(() => r.finish());
+});
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(0));
 
 // ---------- hub ----------
 
@@ -324,10 +427,10 @@ class Hub {
     const origin = req.headers.origin || '';
     const url = req.url || '';
     const key = req.headers['sec-websocket-key'];
-    const role = url.startsWith('/extension') ? 'extension' : url.startsWith('/agent') ? 'agent' : null;
+    const role = url.startsWith('/extension') ? 'extension' : url.startsWith('/recording') ? 'recording' : url.startsWith('/agent') ? 'agent' : null;
     // Web pages always send an http(s) Origin, so they cannot reach either endpoint.
     const allowed =
-      key && ((role === 'extension' && origin.startsWith('chrome-extension://')) || (role === 'agent' && !origin));
+      key && (((role === 'extension' || role === 'recording') && origin.startsWith('chrome-extension://')) || (role === 'agent' && !origin));
     if (!allowed) {
       socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
       return;
@@ -338,6 +441,7 @@ class Hub {
     );
     const conn = new WsConn(socket);
     if (role === 'extension') this.attachExtension(conn);
+    else if (role === 'recording') new Recording(conn);
     else this.attachAgent(conn);
   }
 
@@ -576,8 +680,7 @@ function runMcp() {
           protocolVersion: (params && params.protocolVersion) || '2025-06-18',
           capabilities: { tools: {} },
           serverInfo: { name: 'agent-cursor', version: '1.0.1' },
-          instructions:
-            'Controls the user\'s Chrome through the Agent Cursor extension. Usual loop: snapshot -> click/type by ref -> snapshot again. Use screenshot when layout matters.'
+          instructions: INSTRUCTIONS
         });
       }
       if (method === 'ping') return reply({});

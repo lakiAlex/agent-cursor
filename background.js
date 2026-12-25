@@ -194,10 +194,19 @@ async function dbgAttach(tabId) {
   await chrome.debugger.attach({ tabId }, '1.3');
   attached.add(tabId);
 }
-chrome.debugger.onDetach.addListener((src) => attached.delete(src.tabId));
+chrome.debugger.onDetach.addListener((src, reason) => {
+  attached.delete(src.tabId);
+  if (!rec || rec.tabId !== src.tabId) return;
+  // A closed tab leaves the recording waiting for the next agent tab. Cancel in Chrome's debugging bar ends it.
+  rec.tabId = null;
+  if (reason !== 'target_closed') stopRecording('stopped from the browser').catch(() => {});
+});
 function detachAll() {
-  for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {});
-  attached.clear();
+  for (const tabId of [...attached]) {
+    if (rec && rec.tabId === tabId) continue;
+    attached.delete(tabId);
+    chrome.debugger.detach({ tabId }).catch(() => {});
+  }
 }
 const dbg = (tabId, method, params) => chrome.debugger.sendCommand({ tabId }, method, params);
 
@@ -277,6 +286,7 @@ function toBase64(buf) {
 }
 
 async function screenshot(tab, params) {
+  if (rec && rec.tabId === tab.id && rec.lastFrame) return recordedScreenshot(tab, params);
   if (!tab.active) {
     await chrome.tabs.update(tab.id, { active: true });
     await sleep(300);
@@ -292,6 +302,16 @@ async function screenshot(tab, params) {
   } finally {
     if (vp) await sendTab(tab.id, 'cursorHidden', { hidden: false }).catch(() => {});
   }
+  return toScreenshot(dataUrl, vp, tab, params);
+}
+
+// Hiding the cursor for a screenshot would show up in the video, so use the latest recorded frame.
+async function recordedScreenshot(tab, params) {
+  const vp = await sendTab(tab.id, 'viewport').catch(() => null);
+  return toScreenshot(`data:image/jpeg;base64,${rec.lastFrame}`, vp, tab, params);
+}
+
+async function toScreenshot(dataUrl, vp, tab, params) {
   const bmp = await createImageBitmap(await (await fetch(dataUrl)).blob());
   let w = vp ? vp.width : bmp.width;
   let h = vp ? vp.height : bmp.height;
@@ -312,6 +332,218 @@ async function screenshot(tab, params) {
   };
 }
 
+// ---------- recording ----------
+
+// The page is captured with the debugger screencast. chrome.tabCapture would need a click on the
+// toolbar icon for every recording. Frames go to the offscreen page, which encodes them.
+
+const REC_FPS = 60;
+const REC_MAX_MINUTES = 30;
+const REC_MIN_WIDTH = 2560;
+const REC_MAX_WIDTH = 3840;
+let rec = null;
+let recStarting = false;
+let recStopping = null;
+let recEnded = null; // Result of a recording that ended without record_stop.
+
+chrome.debugger.onEvent.addListener((src, method, p) => {
+  if (method !== 'Page.screencastFrame') return;
+  dbg(src.tabId, 'Page.screencastFrameAck', { sessionId: p.sessionId }).catch(() => {});
+  if (!rec || src.tabId !== rec.tabId) return;
+  rec.lastFrame = p.data;
+  rec.port.postMessage({ type: 'frame', data: p.data, time: p.metadata.timestamp || Date.now() / 1000 });
+});
+
+// Sizes the window so the page area is 16:9 and as large as the screen allows.
+async function recordingLayout(tabId) {
+  await chrome.tabs.update(tabId, { active: true });
+  await dbgAttach(tabId);
+  await sleep(500); // Chrome's debugging bar slides in and takes some of the page height.
+  let tab = await chrome.tabs.get(tabId);
+  let win = await chrome.windows.get(tab.windowId);
+  const saved = { id: win.id, state: win.state, left: win.left, top: win.top, width: win.width, height: win.height };
+  if (win.state !== 'normal') {
+    await chrome.windows.update(win.id, { state: 'normal' });
+    await sleep(win.state === 'fullscreen' ? 1200 : 500);
+    win = await chrome.windows.get(win.id);
+    tab = await chrome.tabs.get(tabId);
+    Object.assign(saved, { left: win.left, top: win.top, width: win.width, height: win.height });
+  }
+  const { result } = await dbg(tabId, 'Runtime.evaluate', {
+    expression: '({ w: screen.availWidth, h: screen.availHeight, x: screen.availLeft, y: screen.availTop, dpr: devicePixelRatio, p3: matchMedia("(color-gamut: p3)").matches })',
+    returnByValue: true
+  });
+  const s = result.value;
+  const dpr = s.dpr / (await chrome.tabs.getZoom(tabId));
+  const edgeW = win.width - tab.width;
+  const edgeH = win.height - tab.height;
+  // Steps of 32 keep both sides whole numbers.
+  let width = Math.floor(Math.min(s.w - edgeW, ((s.h - edgeH) * 16) / 9) / 32) * 32;
+  // On a 1440p screen without Retina the browser's own bars leave less than 1440 pixels. The page is then
+  // laid out at 2560x1440 and its bottom edge continues below the window. The video has all of it.
+  if (width * dpr < REC_MIN_WIDTH && s.w * dpr >= REC_MIN_WIDTH) width = Math.ceil(REC_MIN_WIDTH / dpr / 32) * 32;
+  const height = (width * 9) / 16;
+  const outerW = Math.min(s.w, width + edgeW);
+  const outerH = Math.min(s.h, height + edgeH);
+  await chrome.windows.update(win.id, {
+    left: Math.round(Math.max(s.x, Math.min(win.left, s.x + s.w - outerW))),
+    top: Math.round(Math.max(s.y, Math.min(win.top, s.y + s.h - outerH))),
+    width: Math.round(outerW),
+    height: Math.round(outerH)
+  });
+  const videoW = Math.min(REC_MAX_WIDTH, Math.round((width * dpr) / 2) * 2);
+  return { saved, width, height, p3: s.p3, videoW, videoH: Math.round((videoW * 9) / 32) * 2 };
+}
+
+async function startCapture(tabId, layout) {
+  await dbg(tabId, 'Page.enable');
+  await dbg(tabId, 'Emulation.setDeviceMetricsOverride', {
+    width: layout.width,
+    height: layout.height,
+    deviceScaleFactor: 0,
+    mobile: false
+  });
+  await dbg(tabId, 'Emulation.setScrollbarsHidden', { hidden: true });
+  await sleep(500);
+  rec.tabId = tabId;
+  await dbg(tabId, 'Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: layout.videoW, maxHeight: layout.videoH });
+}
+
+async function endCapture(tabId) {
+  if (tabId == null || !attached.has(tabId)) return;
+  for (const [method, params] of [
+    ['Page.stopScreencast'],
+    ['Emulation.setScrollbarsHidden', { hidden: false }],
+    ['Emulation.clearDeviceMetricsOverride']
+  ]) {
+    await dbg(tabId, method, params).catch(() => {});
+  }
+  if (!trusted()) {
+    attached.delete(tabId);
+    await chrome.debugger.detach({ tabId }).catch(() => {});
+  }
+}
+
+async function restoreWindow(w) {
+  if (!w) return;
+  await chrome.windows.update(w.id, { left: w.left, top: w.top, width: w.width, height: w.height }).catch(() => {});
+  if (w.state !== 'normal') await chrome.windows.update(w.id, { state: w.state }).catch(() => {});
+}
+
+async function openRecorder() {
+  await chrome.offscreen.closeDocument().catch(() => {});
+  const connected = new Promise((resolve) => {
+    const onConnect = (port) => {
+      if (port.name !== 'recorder') return;
+      chrome.runtime.onConnect.removeListener(onConnect);
+      resolve(port);
+    };
+    chrome.runtime.onConnect.addListener(onConnect);
+  });
+  await chrome.offscreen.createDocument({
+    url: 'recorder.html',
+    reasons: ['WORKERS'],
+    justification: 'Encodes the page recording to video.'
+  });
+  return connected;
+}
+
+async function startRecording(tab, name) {
+  if (rec || recStarting) throw new Error('A recording is already running. Call record_stop first.');
+  recStarting = true;
+  recEnded = null;
+  let layout = null;
+  try {
+    layout = await recordingLayout(tab.id);
+    const port = await openRecorder();
+    const file = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('The recorder did not start.')), 10000);
+      port.onMessage.addListener((m) => {
+        clearTimeout(timer);
+        if (m.type === 'ready') resolve(m.path);
+        else if (m.type === 'saved') rec && rec.done(m);
+        else if (m.type === 'error') {
+          reject(new Error(m.message));
+          if (!rec) return;
+          rec.done(m);
+          stopRecording('recording error').catch(() => {});
+        }
+      });
+      port.postMessage({ type: 'start', name, port: settings.port, width: layout.videoW, height: layout.videoH, fps: REC_FPS, p3: layout.p3 });
+    });
+    rec = { port, layout, file, tabId: null, lastFrame: null };
+    rec.finished = new Promise((resolve) => (rec.done = resolve));
+    rec.limit = setTimeout(() => stopRecording(`reached ${REC_MAX_MINUTES} minutes`).catch(() => {}), REC_MAX_MINUTES * 60000);
+    await startCapture(tab.id, layout);
+    chrome.action.setBadgeBackgroundColor({ color: '#dc2626' });
+    chrome.action.setBadgeText({ text: 'REC' });
+    return { text: `Recording ${layout.videoW}x${layout.videoH} at ${REC_FPS} fps to ${file}. Call record_stop when done.` };
+  } catch (e) {
+    if (rec) clearTimeout(rec.limit);
+    rec = null;
+    await endCapture(tab.id);
+    if (layout) await restoreWindow(layout.saved);
+    await chrome.offscreen.closeDocument().catch(() => {});
+    throw e;
+  } finally {
+    recStarting = false;
+  }
+}
+
+// reason is set when the recording ends by itself. The next record_stop then reports the file.
+function stopRecording(reason) {
+  if (!recStopping) {
+    recStopping = finishRecording().finally(() => {
+      recStopping = null;
+    });
+    if (reason) {
+      recStopping.then(
+        (r) => (recEnded = { text: `The recording had already ended (${reason}). ${r.text}` }),
+        (e) => (recEnded = { error: `The recording had already ended (${reason}). ${e.message}` })
+      );
+    }
+  }
+  return recStopping;
+}
+
+async function finishRecording() {
+  const r = rec;
+  clearTimeout(r.limit);
+  await sleep(500); // Keep the end of the last click or scroll in the video.
+  r.port.postMessage({ type: 'stop' });
+  const timer = setTimeout(() => r.done({ type: 'error', message: 'Saving the recording timed out.', path: r.file }), 60000);
+  const m = await r.finished;
+  clearTimeout(timer);
+  rec = null;
+  chrome.action.setBadgeText({ text: '' });
+  await endCapture(r.tabId);
+  await restoreWindow(r.layout.saved);
+  await chrome.offscreen.closeDocument().catch(() => {});
+  if (m.type === 'error') throw new Error(`${m.message}${m.path ? ` What was recorded until then may be in ${m.path}.` : ''}`);
+  return {
+    text: `Saved ${m.path} (${r.layout.videoW}x${r.layout.videoH}, ${REC_FPS} fps, ${m.seconds.toFixed(1)} s, ${(m.bytes / 1e6).toFixed(1)} MB)`
+  };
+}
+
+// Moves the capture when the agent opens, switches to or closes a tab.
+async function followAgentTab() {
+  if (!rec || recStopping || (agentTabId != null && agentTabId === rec.tabId)) return;
+  const tab = await getTab({}).catch(() => null);
+  if (!tab || tab.id === rec.tabId) return;
+  const old = { tabId: rec.tabId, layout: rec.layout };
+  try {
+    const layout = await recordingLayout(tab.id);
+    if (layout.saved.id === old.layout.saved.id) layout.saved = old.layout.saved;
+    await startCapture(tab.id, { ...layout, videoW: old.layout.videoW, videoH: old.layout.videoH });
+    rec.layout = { ...layout, videoW: old.layout.videoW, videoH: old.layout.videoH };
+  } catch (e) {
+    // Pages such as chrome:// cannot be captured. The video holds the last frame until the next tab change.
+    return;
+  }
+  await endCapture(old.tabId);
+  if (old.layout.saved.id !== rec.layout.saved.id) await restoreWindow(old.layout.saved);
+}
+
 // ---------- methods ----------
 
 async function afterAction(tabId) {
@@ -325,10 +557,16 @@ async function afterAction(tabId) {
 async function handle(method, p) {
   await ready;
   currentAgent = p._agent || null;
+  const result = await run(method, p);
+  await followAgentTab();
+  return result;
+}
+
+async function run(method, p) {
   switch (method) {
     case 'status': {
       const tab = await getTab({}).catch(() => null);
-      return { text: `Connected. Agent tab: ${tab ? `[${tab.id}] ${tab.title} (${tab.url})` : 'none'}. Input mode: ${settings.inputMode}` };
+      return { text: `Connected. Agent tab: ${tab ? `[${tab.id}] ${tab.title} (${tab.url})` : 'none'}. Input mode: ${settings.inputMode}${rec ? `. Recording to ${rec.file}` : ''}` };
     }
 
     case 'tabs_list': {
@@ -467,6 +705,18 @@ async function handle(method, p) {
       });
       await sleep(400);
       return { text: `Scrolled by ${p.dx || 0},${p.dy || 0}` };
+    }
+
+    case 'record_start':
+      return startRecording(await getTab(p), p.name);
+
+    case 'record_stop': {
+      if (rec || recStopping) return stopRecording();
+      const ended = recEnded;
+      recEnded = null;
+      if (!ended) throw new Error('No recording is running. Call record_start first.');
+      if (ended.error) throw new Error(ended.error);
+      return ended;
     }
 
     case 'select_option':
