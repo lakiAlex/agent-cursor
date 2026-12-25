@@ -148,7 +148,7 @@ async function waitForLoad(tabId, timeout = 20000) {
 
 // An action that makes the page navigate (link click, form submit) unloads the content script
 // before it can answer. That is a success, not an error.
-const CLOSED = /message channel closed|message port closed/i;
+const CLOSED = /message channel (is )?closed|message port closed/i;
 function navigated(e) {
   if (CLOSED.test(String(e && e.message))) return { result: { text: 'Done, the page started navigating.' } };
   throw e;
