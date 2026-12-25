@@ -163,6 +163,7 @@ Ask the agent to record what it does, for example "open example.com, record, cli
 - On a 2560x1440 screen without Retina the video is 2560x1440. The browser's bars take some of that height, so the bottom edge of the page is below the window while recording. It is in the video.
 - The recording follows the agent when it changes tab, and stops by itself after 30 minutes.
 - Chrome shows its "started debugging this browser" bar while recording. The bar is not in the video. Cancel on the bar stops the recording and saves it.
+- If you use [Shotnix](https://github.com/OMARVII/Shotnix) on this Mac, the clicks and cursor path are saved for it with each recording, and its Auto Zoom works when you open the video there.
 - Everything on the page is in the video, including your account name on sites where you are signed in.
 - From the command line, keep `node bridge/server.js serve` running in one terminal and call `record_start` and `record_stop` from another. Without it the recording ends when the first call exits.
 
@@ -190,6 +191,7 @@ AI agent  --MCP over stdio-->  bridge/server.js  --WebSocket 127.0.0.1:47615--> 
 | --- | --- |
 | `bridge/server.js` | MCP server, the shared hub and the command line, with no dependencies |
 | `bridge/mp4.js` | Writes recordings to MP4 |
+| `bridge/shotnix.js` | Saves clicks and cursor path for Shotnix |
 | `background.js` | Connection to the bridge, tabs, screenshots, recording and trusted input |
 | `recorder.html`, `recorder.js`, `recorder-worker.js` | Encode recordings to video |
 | `content.js` | The cursor overlay and the page actions |

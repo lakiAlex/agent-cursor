@@ -17,6 +17,7 @@ const os = require('os');
 const path = require('path');
 const { EventEmitter } = require('events');
 const { Mp4Writer } = require('./mp4.js');
+const { saveForShotnix } = require('./shotnix.js');
 
 const PORT = Number(process.env.AGENT_CURSOR_PORT || 47615);
 const HOST = '127.0.0.1';
@@ -337,6 +338,7 @@ class Recording {
   constructor(conn) {
     this.conn = conn;
     this.video = null;
+    this.pointer = { origin: null, scale: 1, samples: [], clicks: [] };
     recordings.add(this);
     conn.on('message', (msg) => this.guard(() => this.message(msg)));
     conn.on('binary', (data) => this.guard(() => this.video && this.video.add(data.readUInt32BE(0), data[4] === 1, data.subarray(5))));
@@ -354,7 +356,13 @@ class Recording {
     if (msg.type === 'start' && !this.video) {
       const file = recordingPath(msg.name);
       this.video = new Mp4Writer(file, { width: msg.width, height: msg.height, fps: msg.fps });
+      this.pointer.scale = msg.scale || 1;
       this.conn.send({ type: 'ready', path: file });
+    } else if (msg.type === 'origin') {
+      this.pointer.origin = msg.time;
+    } else if (msg.type === 'pointer') {
+      this.pointer.samples.push(...msg.samples);
+      this.pointer.clicks.push(...msg.clicks);
     } else if (msg.type === 'config' && this.video) {
       this.video.avcC = Buffer.from(msg.avcC, 'base64');
     } else if (msg.type === 'end') {
@@ -371,6 +379,12 @@ class Recording {
     const seconds = v.finish(frames);
     if (!seconds) return null;
     log(`recording saved: ${v.file}`);
+    try {
+      const { width, height, fps } = v;
+      if (saveForShotnix({ path: v.file, seconds, width, height, fps }, this.pointer)) log('clicks saved for Shotnix');
+    } catch (e) {
+      log(`could not save the clicks for Shotnix: ${e.message}`);
+    }
     return { path: v.file, seconds, bytes: fs.statSync(v.file).size };
   }
 }

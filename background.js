@@ -155,7 +155,7 @@ function navigated(e) {
 }
 
 async function sendTab(tabId, cmd, params = {}) {
-  const msg = { __agentCursor: true, cmd, params: { ...params, from: lastPos.get(tabId), agent: currentAgent } };
+  const msg = { __agentCursor: true, cmd, params: { ...params, from: lastPos.get(tabId), agent: currentAgent, recording: !!rec && rec.tabId === tabId } };
   let res;
   const info = await chrome.tabs.get(tabId).catch(() => null);
   const ownPage = info && (info.url || info.pendingUrl || '').startsWith(chrome.runtime.getURL(''));
@@ -469,7 +469,7 @@ async function startRecording(tab, name) {
           stopRecording('recording error').catch(() => {});
         }
       });
-      port.postMessage({ type: 'start', name, port: settings.port, width: layout.videoW, height: layout.videoH, fps: REC_FPS, p3: layout.p3 });
+      port.postMessage({ type: 'start', name, port: settings.port, width: layout.videoW, height: layout.videoH, fps: REC_FPS, p3: layout.p3, scale: layout.videoW / layout.width });
     });
     rec = { port, layout, file, tabId: null, lastFrame: null };
     rec.finished = new Promise((resolve) => (rec.done = resolve));
@@ -637,7 +637,7 @@ async function run(method, p) {
         return { text: r.text + (await afterAction(tab.id)) };
       }
       const pt = await sendTab(tab.id, 'point', p);
-      const fx = sendTab(tab.id, 'pressFx', pt).catch(() => {});
+      const fx = sendTab(tab.id, 'pressFx', { ...pt, button: p.button || 'left' }).catch(() => {});
       await dbgClick(tab.id, pt.x, pt.y, p.button || 'left', Number(p.clickCount) || 1);
       await fx;
       return { text: `Clicked ${pt.label}` + (await afterAction(tab.id)) };
@@ -752,7 +752,7 @@ async function run(method, p) {
 
 // ---------- popup / options ----------
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg && msg.type === 'status') {
     sendResponse({
       connected: !!(ws && ws.readyState === WebSocket.OPEN),
@@ -761,6 +761,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       agents,
       now: Date.now()
     });
+    return false;
+  }
+  if (msg && msg.type === 'pointer') {
+    if (rec && sender.tab && sender.tab.id === rec.tabId) rec.port.postMessage(msg);
     return false;
   }
   if (msg && msg.type === 'agent_remove') {

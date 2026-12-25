@@ -18,6 +18,8 @@
   let pos = null;
   let hideTimer = null;
   let bendSide = 1;
+  let recording = false; // Set by the background worker while this tab is recorded.
+  let samples = [];
   const refs = new Map();
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -162,6 +164,18 @@
     allEl.style.visibility = hidden ? 'hidden' : '';
   }
 
+  // Cursor path and clicks of a recording, as fractions of the page area. Sent before an action can
+  // navigate away, since that ends this script.
+  function track(x, y) {
+    if (recording) samples.push([Date.now() / 1000, x / innerWidth, y / innerHeight]);
+  }
+
+  function sendTrack(click) {
+    if (!recording || !(samples.length || click)) return;
+    chrome.runtime.sendMessage({ type: 'pointer', samples, clicks: click ? [click] : [] }).catch(() => {});
+    samples = [];
+  }
+
   function animateTo(x, y, from) {
     show();
     if (!pos) {
@@ -169,11 +183,14 @@
       setPos(pos.x, pos.y);
     }
     const sx = pos.x, sy = pos.y;
+    track(sx, sy);
     const dx = x - sx, dy = y - sy;
     const dist = Math.hypot(dx, dy);
     if (dist < 1 || document.hidden) {
       pos = { x, y };
       setPos(x, y);
+      track(x, y);
+      sendTrack();
       updateHover(x, y);
       return Promise.resolve();
     }
@@ -190,6 +207,8 @@
         finished = true;
         pos = { x, y };
         setPos(x, y);
+        track(x, y);
+        sendTrack();
         updateHover(x, y);
         resolve();
       };
@@ -202,6 +221,7 @@
         const py = u * u * sy + 2 * u * e * cy + e * e * y;
         pos = { x: px, y: py };
         setPos(px, py);
+        track(px, py);
         if (t < 1) requestAnimationFrame(step);
         else finish();
       };
@@ -210,8 +230,10 @@
     });
   }
 
-  async function pressFx(x, y) {
+  async function pressFx(x, y, button = 'left') {
     show();
+    track(x, y);
+    sendTrack({ time: Date.now() / 1000, x: x / innerWidth, y: y / innerHeight, button });
     cursorEl.classList.add('press');
     if (settings.clickEffect) {
       const d = 38 * shape.scale;
@@ -889,7 +911,7 @@
       return { x, y, label: el ? `${roleOf(el)} "${accName(el)}"` : `${Math.round(x)},${Math.round(y)}` };
     },
     pressFx: async (p) => {
-      await pressFx(p.x, p.y);
+      await pressFx(p.x, p.y, p.button);
       return { ok: true };
     },
     click: async (p) => {
@@ -898,7 +920,7 @@
       const { target, note } = clickTarget(el, x, y);
       if (!target) throw new Error('Nothing at that point.');
       const what = el ? `${roleOf(el)} "${accName(el)}"` : `<${target.tagName.toLowerCase()}> at ${Math.round(x)},${Math.round(y)}`;
-      const fx = pressFx(x, y);
+      const fx = pressFx(x, y, p.button);
       syntheticClick(target, x, y, p.button, Number(p.clickCount) || 1);
       await fx;
       return { text: `Clicked ${what}${note}` };
@@ -935,6 +957,7 @@
   function listener(msg, _sender, sendResponse) {
     if (!msg || msg.__agentCursor !== true) return false;
     if (msg.targetTab != null && msg.targetTab !== myTabId) return false;
+    recording = !!(msg.params && msg.params.recording);
     const h = handlers[msg.cmd];
     if (!h) {
       sendResponse({ error: `Unknown command ${msg.cmd}` });

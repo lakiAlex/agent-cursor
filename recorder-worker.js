@@ -33,7 +33,9 @@ onmessage = (e) => {
   const m = e.data;
   if (m.type === 'start') start(m).catch((err) => fail(err.message));
   else if (m.type === 'frame') frame(m.data, m.time);
-  else if (m.type === 'stop') chain = chain.then(stop).catch((err) => fail(err.message));
+  else if (m.type === 'pointer') {
+    if (!failed) ws.send(JSON.stringify(m));
+  } else if (m.type === 'stop') chain = chain.then(stop).catch((err) => fail(err.message));
 };
 
 // Screencast frames have the colors of the screen but carry no color profile, so on a P3 screen they
@@ -70,7 +72,7 @@ async function start(m) {
   if (m.p3) icc = await p3Profile();
 
   ws = new WebSocket(`ws://127.0.0.1:${m.port}/recording`);
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'start', name: m.name, width, height, fps }));
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'start', name: m.name, width, height, fps, scale: m.scale }));
   ws.onclose = () => fail('Lost connection to the bridge.');
   ws.onmessage = (e) => {
     const r = JSON.parse(e.data);
@@ -138,7 +140,10 @@ function fit(bmp) {
 
 function push(bmp, time) {
   if (failed) return bmp.close();
-  if (t0 === null) t0 = Math.max(time, now() - 0.2);
+  if (t0 === null) {
+    t0 = Math.max(time, now() - 0.2);
+    ws.send(JSON.stringify({ type: 'origin', time: t0 }));
+  }
   const exact = (time - t0) * fps;
   let index = Math.max(0, Math.round(exact));
   // Frames do not arrive on exact 1/60 s steps. Let one run slightly ahead rather than drop it.
