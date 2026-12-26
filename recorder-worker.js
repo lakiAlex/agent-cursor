@@ -38,7 +38,7 @@ onmessage = (e) => {
   const m = e.data;
   if (m.type === 'start') start(m).catch((err) => fail(err.message));
   else if (m.type === 'frame') frame(m.data, m.time);
-  else if (m.type === 'pointer') {
+  else if (m.type === 'pointer' || m.type === 'action') {
     if (!failed) ws.send(JSON.stringify(m));
   } else if (m.type === 'stop') chain = chain.then(stop).catch((err) => fail(err.message));
 };

@@ -146,7 +146,7 @@ The extensions page is `chrome://extensions` in most of them. Some have their ow
 | `press` | Keys and combos: Enter, Tab, Escape, Meta+a |
 | `scroll` | By pixels, or an element into view |
 | `select_option` | Pick an option in a native select |
-| `wait_for` | Wait for text or a selector to appear or go away |
+| `wait_for` | Wait for text or a selector to appear or go away, or a number of seconds |
 | `evaluate` | Run JavaScript in the page |
 | `move_cursor` | Only move the visible cursor |
 | `record_start`, `record_stop` | Record the page to an MP4 on the desktop |
@@ -163,7 +163,7 @@ Ask the agent to record what it does, for example "open example.com, record, cli
 - On a 2560x1440 screen without Retina the video is 2560x1440. The browser's bars take some of that height, so the bottom edge of the page is below the window while recording. It is in the video.
 - The recording follows the agent when it changes tab, and stops by itself after 30 minutes.
 - Chrome shows its "started debugging this browser" bar while recording. The bar is not in the video. Cancel on the bar stops the recording and saves it.
-- If you use [Shotnix](https://github.com/OMARVII/Shotnix) on this Mac, the clicks, cursor path and times when the page changed are saved for it with each recording. Its Auto Zoom and Speed Up Idle Moments then work on the video. Typing and playing videos do not count as idle.
+- If you use [Shotnix](https://github.com/OMARVII/Shotnix) on this Mac, the clicks, cursor path and times when the page changed are saved for it with each recording. Its Auto Zoom and Speed Up Idle Moments then work on the video. The time between the agent's actions counts as idle, also when something on the page is moving. Typing does not, and neither does a wait with `wait_for` and `seconds`.
 - Everything on the page is in the video, including your account name on sites where you are signed in.
 - From the command line, keep `node bridge/server.js serve` running in one terminal and call `record_start` and `record_stop` from another. Without it the recording ends when the first call exits.
 

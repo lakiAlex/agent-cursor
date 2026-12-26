@@ -137,13 +137,14 @@ const TOOLS = [
   },
   {
     name: 'wait_for',
-    description: 'Wait until text or a selector appears (or disappears with gone=true).',
+    description: 'Wait until text or a selector appears (or disappears with gone=true), or wait a number of seconds.',
     inputSchema: {
       type: 'object',
       properties: {
         text: { type: 'string' },
         selector: { type: 'string' },
         gone: { type: 'boolean', default: false },
+        seconds: { type: 'number', description: 'Wait this long instead, at most 60. Use it in a recording to show something, such as a playing video.' },
         timeout: { type: 'number', default: 10000 },
         ...tabId
       }
@@ -186,7 +187,7 @@ const INSTRUCTIONS = `Controls the user's Chrome through the Agent Cursor extens
 Recording: when the user asks to record, film or make a video or demo of something in the browser, use record_start and record_stop. Do not use screenshots, ffmpeg or another screen recorder.
 1. Prepare before recording: open the start page, wait for it to load, close cookie banners, and take a snapshot to plan the steps. The time you spend thinking between calls is in the video as a still picture.
 2. Call record_start. Pass name if the user gave the video a name. It sizes the window by itself, do not resize it.
-3. Do the steps with click, hover, type, scroll and navigate. The cursor and clicks are in the video. Target by selector or visible text when you know it, so you need fewer snapshots. Use wait_for after a page change. To show something for some seconds, such as a playing video, wait that long before the next step.
+3. Do the steps with click, hover, type, scroll and navigate. The cursor and clicks are in the video. Target by selector or visible text when you know it, so you need fewer snapshots. Use wait_for after a page change. To show something for some seconds, such as a playing video, call wait_for with seconds. Other time between steps counts as a pause that a video editor can speed up.
 4. Call record_stop, also when a step failed, and give the user the file path.
 If the user gives a length, plan the steps to fit it. An action takes about 1 second. The video has no sound. It shows what is on the page, including the account name and notifications of signed-in sites, so mention that if it applies.`;
 
@@ -338,7 +339,7 @@ class Recording {
   constructor(conn) {
     this.conn = conn;
     this.video = null;
-    this.pointer = { origin: null, scale: 1, samples: [], clicks: [], activity: null };
+    this.pointer = { origin: null, scale: 1, samples: [], clicks: [], activity: null, actions: null };
     recordings.add(this);
     conn.on('message', (msg) => this.guard(() => this.message(msg)));
     conn.on('binary', (data) => this.guard(() => this.video && this.video.add(data.readUInt32BE(0), data[4] === 1, data.subarray(5))));
@@ -365,6 +366,8 @@ class Recording {
       this.pointer.clicks.push(...msg.clicks);
     } else if (msg.type === 'activity') {
       this.pointer.activity = [...(this.pointer.activity || []), ...msg.times];
+    } else if (msg.type === 'action') {
+      this.pointer.actions = [...(this.pointer.actions || []), { start: msg.start, end: msg.end }];
     } else if (msg.type === 'config' && this.video) {
       this.video.avcC = Buffer.from(msg.avcC, 'base64');
     } else if (msg.type === 'end') {

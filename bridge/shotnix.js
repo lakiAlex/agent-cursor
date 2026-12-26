@@ -14,7 +14,16 @@ const { execFileSync } = require('child_process');
 const ATTRIBUTE = 'com.shotnix.recording-id';
 const APPLE_EPOCH = 978307200; // 2001-01-01 in Unix seconds
 
+const ACTION_TAIL = 0.3; // Seconds after an action in which the page still shows its result
+
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+
+// Leaves out page changes between the agent's actions. The agent is thinking then, and an animation on
+// the page would keep Shotnix from seeing the pause.
+function duringActions({ activity, actions }) {
+  if (!actions) return activity; // No actions, or an older extension that does not send them.
+  return activity.filter((t) => actions.some((a) => t >= a.start && t <= a.end + ACTION_TAIL));
+}
 
 // Pointer times are Unix seconds. origin is the time of the first video frame.
 function toMetadata(video, pointer) {
@@ -46,7 +55,7 @@ function toMetadata(video, pointer) {
     cursorSamples: samples,
     clickEvents: clicks,
     // Left out when the extension is an older version that does not send it.
-    ...(pointer.activity ? { screenActivity: pointer.activity.map(at).sort((a, b) => a - b) } : {})
+    ...(pointer.activity ? { screenActivity: duringActions(pointer).map(at).sort((a, b) => a - b) } : {})
   };
 }
 

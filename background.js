@@ -557,9 +557,21 @@ async function afterAction(tabId) {
 async function handle(method, p) {
   await ready;
   currentAgent = p._agent || null;
-  const result = await run(method, p);
-  await followAgentTab();
-  return result;
+  const start = Date.now() / 1000;
+  try {
+    const result = await run(method, p);
+    await followAgentTab();
+    return result;
+  } finally {
+    if (rec && isAction(method, p)) rec.port.postMessage({ type: 'action', start, end: Date.now() / 1000 });
+  }
+}
+
+// Calls that only read the page or wait for it are left out, so a recording knows them as a pause.
+const NOT_ACTIONS = ['status', 'tabs_list', 'snapshot', 'get_text', 'screenshot', 'record_start', 'record_stop'];
+function isAction(method, p) {
+  if (method === 'wait_for') return Number(p.seconds) > 0;
+  return !NOT_ACTIONS.includes(method);
 }
 
 async function run(method, p) {
@@ -622,6 +634,11 @@ async function run(method, p) {
       return sendTab((await getTab(p)).id, 'getText', p);
 
     case 'wait_for':
+      if (Number(p.seconds) > 0) {
+        const seconds = Math.min(60, Number(p.seconds));
+        await sleep(seconds * 1000);
+        return { text: `Waited ${seconds} s` };
+      }
       return sendTab((await getTab(p)).id, 'waitFor', p);
 
     case 'screenshot':
